@@ -2,18 +2,25 @@
 
 Guidance for Claude Code in this repository. The README is the long-form reference: the game, the feel, building, CI.
 
-Knect 4, against the computer or between two people at one board, C++20, its window on reckless-toolkit (a git subtree at
-`external/reckless-toolkit`, added with its GUI and its audio device layer on, its suites and ASIO off). A public
+Knect 4, against the computer or between two people at one board, C++20, its window on reckless-toolkit (a git subtree
+at `external/reckless-toolkit`, added with its GUI and its audio device layer on, its suites and ASIO off). A public
 repository, the game's own code Jonny Reckless's and under the GNU General Public License version 3 or later
 (`LICENSE`); the game core also builds alone with `-DKNECT4_GUI=OFF`, which leaves the toolkit out.
 
-## Parent: claude-skills
+## Working practice
 
-This repository inherits its working practice from the private `reckless-technology/claude-skills` repository (cloned at
-`~/work/claude-skills`; its `workspace/CLAUDE.md` is the cross-repo guide and its skills are linked into
-`~/.claude/skills`). Load the `reckless-working-practice` skill before committing, formatting, testing or installing
-anything here. This file holds only what is specific to this repository; where it differs from the parent, it wins
-here. Skills that apply here: `reckless-working-practice`, `reckless-app`, `reckless-releases`.
+The core rules (naming, formatting with clang-format 22.1.8, commit identity, issues and branches, pushing) are loaded
+from `~/.claude/CLAUDE.md` and are not repeated here. Skills that apply: `reckless-working-practice`, `reckless-app`
+(its CI jobs, packaging and update check), `reckless-releases`.
+
+## Before you...
+
+| Before you... | Read |
+|---|---|
+| change the solver, the position or the opening book | "Layout" below (`src/game/`), then `README.md` |
+| change CI, packaging or the coverage gate | `README.md`, "Packaging", "CI", "Releases", and the `reckless-app` skill |
+| cut or promote a release | the `reckless-releases` skill; a tag or publication needs Jonny's word |
+| pull the toolkit in | `tools/toolkit-pull.sh`; never edit `external/reckless-toolkit/` |
 
 ## Layout
 
@@ -50,20 +57,14 @@ here. Skills that apply here: `reckless-working-practice`, `reckless-app`, `reck
 
 ## Rules
 
-- File and directory names are lower_snake_case (Jonny's rule for every repository); classes PascalCase, members
-  `snake_case_`, constants `kPascalCase`, booleans `is`/`has`/`does`/`may`, names spelled out; `/** */` on
-  declarations with `@param`/`@return`; American spelling in comments, documents and identifiers.
-- clang-format 22.1.8 only (the pre-commit hook and CI check it).
-- Every commit authored and committed as `Jonny Reckless <jonny@recklesstechnology.com>`
-  (`git config core.hooksPath .githooks` installs the hooks that check it). Work on a branch, open a pull request, merge
-  when CI is green.
-- CI runs on GitHub's hosted runners (the repository is public; `ubuntu-24.04`, `windows-2025`, `macos-15`): Windows,
-  Linux (release with the window under `xvfb-run`, coverage, AddressSanitizer with UndefinedBehaviorSanitizer,
+- **File and directory names are lower_snake_case**; classes PascalCase, members `snake_case_`, constants
+  `kPascalCase`; `/** */` on declarations with `@param` and `@return`.
+- **CI runs on GitHub's hosted runners** (the repository is public; `ubuntu-24.04`, `windows-2025`, `macos-15`):
+  Windows, Linux (release with the window under `xvfb-run`, coverage, AddressSanitizer with UndefinedBehaviorSanitizer,
   ThreadSanitizer) and macOS universal.
-- The game is a consumer of the toolkit, whose files are a subtree here: `tools/toolkit-pull.sh` brings its head in,
-  and it is pulled, never edited in this repository - an edit here would be invisible to the toolkit and to the
-  three other products that share it.
-- Line coverage of `src/` stays at 95 % or more (CI's coverage job, gcc and gcovr on Linux; `tools/coverage-windows.ps1`
-  on a Windows desk with clang-cl, which the Windows runners lack): every new behaviour gets a test; the views are
-  driven by events and painted into images in `tests/app/views_test.cpp`, the audio output through the toolkit's
-  offline API in `tests/app/click_player_test.cpp`.
+- **The toolkit is pulled, never edited here**: `tools/toolkit-pull.sh` brings its head in, and an edit here would be
+  invisible to the toolkit and to the three other products that share it.
+- **Line coverage of `src/` stays at 95 % or more** (CI's coverage job, gcc and gcovr on Linux;
+  `tools/coverage-windows.ps1` on a Windows desk with clang-cl, which the Windows runners lack): every new behavior gets
+  a test; the views are driven by events and painted into images in `tests/app/views_test.cpp`, the audio output through
+  the toolkit's offline API in `tests/app/click_player_test.cpp`.
