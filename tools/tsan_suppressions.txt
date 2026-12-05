@@ -4,7 +4,7 @@
 #
 # PulseAudio's client libraries: on a machine whose ALSA default is PulseAudio's (the hosted runner's, through
 # .github/actions/sound-server), the toolkit's ALSA back end opening the default device starts libpulse's own mainloop
-# thread, which locks a mutex libpulse allocated on the opening thread and handed over through its own synchronisation.
+# thread, which locks a mutex libpulse allocated on the opening thread and handed over through its own synchronization.
 # libpulse is not built with ThreadSanitizer, so that hand-over is invisible and the lock is reported as a race on the
 # allocation, now and then (pa_mutex_lock against pa_xmalloc, both inside libpulsecommon). called_from_lib ignores what
 # those libraries do through the interceptors - their own locks and allocations - and nothing of the game's or the

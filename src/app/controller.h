@@ -25,7 +25,7 @@ namespace knect4::app
 enum class Level
 {
     kEasy,    ///< Looks two plies ahead and plays loosely: easy to beat.
-    kMedium,  ///< Six plies on a judgement of threats.
+    kMedium,  ///< Six plies on a judgment of threats.
     kHard,    ///< Up to twelve plies.
     kPerfect, ///< The exact solution wherever it can be found in time.
 };
@@ -245,7 +245,7 @@ class Controller
     void SetBoardSize(BoardSize size);
 
     /**
-     * The players' names between two people; an empty name is the colour's.
+     * The players' names between two people; an empty name is the color's.
      * @param red_name Red's.
      * @param yellow_name Yellow's.
      */
@@ -256,9 +256,9 @@ class Controller
 
     /**
      * @param player kMin or kMax.
-     * @return The colours that side's pucks are drawn in.
+     * @return The colors that side's pucks are drawn in.
      */
-    const theme::PuckColours &ColoursOf(int player) const noexcept;
+    const theme::PuckColors &ColorsOf(int player) const noexcept;
 
     /** @return The board as it should be drawn now. */
     BoardPicture Picture() const;
@@ -416,7 +416,7 @@ class Controller
 
     /**
      * @param player kMin or kMax.
-     * @return The player's name between two people: the name given, or the colour's.
+     * @return The player's name between two people: the name given, or the color's.
      */
     std::string NameOf(int player) const;
 

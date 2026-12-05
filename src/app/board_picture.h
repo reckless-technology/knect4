@@ -55,11 +55,11 @@ struct BoardPicture
     std::vector<Cell>          winning;         ///< The winning line's slots, lit.
     float                      glow{0.0f};      ///< The winning line's glow now, 0 to 1.
     std::string                banner;          ///< The game's end, told over the board; empty while it goes on.
-    reckless::gfx::Color       banner_colour{theme::kInk}; ///< The banner's colour.
-    theme::PuckColours         computer{theme::kYellow};   ///< kMax's pucks: the computer's, or Yellow's.
-    theme::PuckColours         person{theme::kRed};        ///< kMin's: the person's, or Red's.
-    bool                       has_marks{false};           ///< The pucks carry their side's mark.
-    bool                       may_choose{false};          ///< A person may choose a column: the pointer shows a hand.
+    reckless::gfx::Color       banner_color{theme::kInk}; ///< The banner's color.
+    theme::PuckColors          computer{theme::kYellow};  ///< kMax's pucks: the computer's, or Yellow's.
+    theme::PuckColors          person{theme::kRed};       ///< kMin's: the person's, or Red's.
+    bool                       has_marks{false};          ///< The pucks carry their side's mark.
+    bool                       may_choose{false};         ///< A person may choose a column: the pointer shows a hand.
 
     /**
      * @param column A column on the board.

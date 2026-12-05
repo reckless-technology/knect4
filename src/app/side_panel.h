@@ -1,6 +1,6 @@
 #pragma once
 /// @file side_panel.h The panel beside the board: the game's state, the person's choices - the opponent, the level, the
-/// colour or the players' names, who starts, the board's size, the sound and the marks - a new game, undo, a hint, and
+/// color or the players' names, who starts, the board's size, the sound and the marks - a new game, undo, a hint, and
 /// the score.
 
 #include "controller.h"
@@ -29,7 +29,7 @@ class ScoreView final : public reckless::view::View
      * @param score The games so far.
      * @param first The first count's label: "You", or Red's name.
      * @param second The second's: "Computer", or Yellow's name.
-     * @param is_two_player Whether they are games between two people, counted in the players' colours.
+     * @param is_two_player Whether they are games between two people, counted in the players' colors.
      */
     void SetScore(const Score &score, std::string first, std::string second, bool is_two_player);
 
@@ -45,7 +45,7 @@ class ScoreView final : public reckless::view::View
 /**
  * The panel: a headline of where the game stands, then sections of plates for the choices - each group lit on its
  * choice - "New game", "Undo" and "Hint", the score, and the sound's and the marks' switches. Against the computer it
- * shows the level and the colour; between two people, the players' names in their place. Show() sets it from the
+ * shows the level and the color; between two people, the players' names in their place. Show() sets it from the
  * controller each frame; the `on_*` callbacks tell what the person chose.
  */
 class SidePanel final : public reckless::view::View
@@ -57,7 +57,7 @@ class SidePanel final : public reckless::view::View
 
     std::function<void(bool is_two_player)>                  on_opponent;  ///< The opponent chosen.
     std::function<void(Level level)>                         on_level;     ///< A level chosen.
-    std::function<void(bool is_person_red)>                  on_colour;    ///< A colour chosen.
+    std::function<void(bool is_person_red)>                  on_color;     ///< A color chosen.
     std::function<void(bool does_person_start)>              on_starter;   ///< Who starts, chosen.
     std::function<void(bool does_alternate)>                 on_alternate; ///< Taking turns to start, switched.
     std::function<void(BoardSize size)>                      on_board;     ///< A board size chosen.
@@ -125,14 +125,14 @@ class SidePanel final : public reckless::view::View
     std::unique_ptr<reckless::app::TextLine>               detail_;           ///< Who plays what, at what level.
     std::unique_ptr<reckless::app::Section>                opponent_section_; ///< "Play against".
     std::unique_ptr<reckless::app::Section>                level_section_;    ///< "Level".
-    std::unique_ptr<reckless::app::Section>                colour_section_;   ///< "Your pucks".
+    std::unique_ptr<reckless::app::Section>                color_section_;    ///< "Your pucks".
     std::unique_ptr<reckless::app::Section>                names_section_;    ///< "Players", between two people.
     std::unique_ptr<reckless::app::Section>                starter_section_;  ///< "First move".
     std::unique_ptr<reckless::app::Section>                board_section_;    ///< "Board".
     std::unique_ptr<reckless::app::Section>                score_section_;    ///< "Score".
     std::array<std::unique_ptr<reckless::view::Button>, 2> opponents_;        ///< Computer, A friend.
     std::array<std::unique_ptr<reckless::view::Button>, 4> levels_;           ///< Easy, Medium, Hard, Perfect.
-    std::array<std::unique_ptr<reckless::view::Button>, 2> colours_;          ///< Red, Yellow.
+    std::array<std::unique_ptr<reckless::view::Button>, 2> colors_;           ///< Red, Yellow.
     /** You and Computer; between two people Red, Yellow and Take turns. */
     std::array<std::unique_ptr<reckless::view::Button>, 3>                  starters_;
     std::array<std::unique_ptr<reckless::view::Button>, kBoardSizes.size()> boards_;      ///< The board sizes.

@@ -2,6 +2,6 @@
 .githooks/* text eol=lf
 # The packaging's shell scripts, likewise.
 *.sh text eol=lf
-# The licence and the notices the executable carries: the same bytes in every build.
+# The license and the notices the executable carries: the same bytes in every build.
 LICENSE text eol=lf
 THIRD-PARTY-NOTICES.txt text eol=lf

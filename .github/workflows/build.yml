@@ -193,8 +193,8 @@ jobs:
   # launch on Xvfb's display, with a leak a failure - but those of a desktop's PipeWire ALSA plugin, which the audio
   # suite reaches through the toolkit's ALSA back end (tools/lsan_suppressions.txt). The audio suite opens the machine's
   # own output: ALSA's default device on a PulseAudio null sink here (.github/actions/sound-server). Tree
-  # build/ci-sanitize. So that a kernel's wider mmap randomisation never meets the sanitizers' fixed shadow memory, the
-  # suites run with the address space's randomisation off (setarch -R), which their children inherit.
+  # build/ci-sanitize. So that a kernel's wider mmap randomization never meets the sanitizers' fixed shadow memory, the
+  # suites run with the address space's randomization off (setarch -R), which their children inherit.
   sanitizers:
     name: Linux sanitizers (address, undefined)
     runs-on: ubuntu-24.04
@@ -229,7 +229,7 @@ jobs:
   # AddressSanitizer: the click mixer between the window's thread and the audio thread, the computer's search on a
   # thread of its own, the toolkit's ALSA callback thread on ALSA's default device (.github/actions/sound-server). The
   # prebuilt Skia is not instrumented, and draws on the calling thread alone. PulseAudio's client libraries,
-  # which the null sink brings in and which are not instrumented either, are ignored (tools/tsan_suppressions.txt). Tree build/ci-tsan; randomisation off as above.
+  # which the null sink brings in and which are not instrumented either, are ignored (tools/tsan_suppressions.txt). Tree build/ci-tsan; randomization off as above.
   tsan:
     name: Linux sanitizer (thread)
     runs-on: ubuntu-24.04

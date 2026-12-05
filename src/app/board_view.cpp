@@ -18,9 +18,9 @@ using reckless::gfx::RectF;
 /**
  * @param picture The picture.
  * @param player kMax or kMin.
- * @return That player's colours.
+ * @return That player's colors.
  */
-const theme::PuckColours &ColoursOf(const BoardPicture &picture, int player) noexcept
+const theme::PuckColors &ColorsOf(const BoardPicture &picture, int player) noexcept
 {
     return player == kMax ? picture.computer : picture.person;
 }
@@ -96,7 +96,7 @@ void BoardView::PaintBoard(reckless::gfx::Canvas &c, const BoardPicture &picture
         {
             if (const int piece = picture.At(column, row); piece != kEmpty)
             {
-                art::DrawPuck(c, slot(column, static_cast<float>(row)), art::kPuckRadius, ColoursOf(picture, piece),
+                art::DrawPuck(c, slot(column, static_cast<float>(row)), art::kPuckRadius, ColorsOf(picture, piece),
                               picture.has_marks);
             }
         }
@@ -106,12 +106,12 @@ void BoardView::PaintBoard(reckless::gfx::Canvas &c, const BoardPicture &picture
         const FallingPuck &falling = *picture.falling;
         const float        y       = art::kHoverY + static_cast<float>(falling.drop) * art::kPitch;
         art::DrawPuck(c, {layout.ColumnX(static_cast<float>(falling.column)), y}, art::kPuckRadius,
-                      ColoursOf(picture, falling.player), picture.has_marks);
+                      ColorsOf(picture, falling.player), picture.has_marks);
     }
     for (const EmptyingPuck &puck : picture.emptying)
     {
         c.BeginTransparencyLayer(std::clamp(puck.opacity, 0.0f, 1.0f));
-        art::DrawPuck(c, slot(puck.column, puck.row), art::kPuckRadius, ColoursOf(picture, puck.player),
+        art::DrawPuck(c, slot(puck.column, puck.row), art::kPuckRadius, ColorsOf(picture, puck.player),
                       picture.has_marks);
         c.EndTransparencyLayer();
     }
@@ -125,9 +125,9 @@ void BoardView::PaintBoard(reckless::gfx::Canvas &c, const BoardPicture &picture
         const float strength = 0.45f + 0.55f * std::clamp(picture.glow, 0.0f, 1.0f);
         for (const Cell &cell : picture.winning)
         {
-            const PointF centre = slot(cell.column, static_cast<float>(cell.row));
-            art::DrawSlotRing(c, centre, theme::kAmber.WithAlpha(0.35f * strength), 9.0f);
-            art::DrawSlotRing(c, centre, theme::kAmber.WithAlpha(strength), 3.5f);
+            const PointF center = slot(cell.column, static_cast<float>(cell.row));
+            art::DrawSlotRing(c, center, theme::kAmber.WithAlpha(0.35f * strength), 9.0f);
+            art::DrawSlotRing(c, center, theme::kAmber.WithAlpha(strength), 3.5f);
         }
     }
     const auto landing_row = [&picture, &layout](int column) {
@@ -142,9 +142,9 @@ void BoardView::PaintBoard(reckless::gfx::Canvas &c, const BoardPicture &picture
     {
         if (const int row = landing_row(picture.hint_column); row < layout.rows())
         {
-            const PointF centre = slot(picture.hint_column, static_cast<float>(row));
-            art::DrawSlotRing(c, centre, theme::kAmber.WithAlpha(0.3f), 10.0f);
-            art::DrawSlotRing(c, centre, theme::kAmber, 3.0f);
+            const PointF center = slot(picture.hint_column, static_cast<float>(row));
+            art::DrawSlotRing(c, center, theme::kAmber.WithAlpha(0.3f), 10.0f);
+            art::DrawSlotRing(c, center, theme::kAmber, 3.0f);
         }
     }
     if (picture.held)
@@ -156,7 +156,7 @@ void BoardView::PaintBoard(reckless::gfx::Canvas &c, const BoardPicture &picture
             if (const int row = landing_row(held.landing_column); row < layout.rows())
             {
                 art::DrawSlotRing(c, slot(held.landing_column, static_cast<float>(row)),
-                                  ColoursOf(picture, held.player).light.WithAlpha(0.55f * opacity), 3.0f);
+                                  ColorsOf(picture, held.player).light.WithAlpha(0.55f * opacity), 3.0f);
             }
             if (held.is_keyboard)
             {
@@ -167,7 +167,7 @@ void BoardView::PaintBoard(reckless::gfx::Canvas &c, const BoardPicture &picture
         {
             c.BeginTransparencyLayer(opacity);
             art::DrawPuck(c, {layout.ColumnX(held.column), art::kHoverY}, art::kPuckRadius,
-                          ColoursOf(picture, held.player), picture.has_marks);
+                          ColorsOf(picture, held.player), picture.has_marks);
             c.EndTransparencyLayer();
         }
     }
@@ -181,7 +181,7 @@ void BoardView::PaintBoard(reckless::gfx::Canvas &c, const BoardPicture &picture
         c.SetColor(theme::kRule);
         c.DrawRoundedRect(banner.Reduced(0.5f), 12.0f, 1.0f);
         c.SetFont(fonts::Headline());
-        c.SetColor(picture.banner_colour);
+        c.SetColor(picture.banner_color);
         c.DrawText(picture.banner, RectF{banner.x() + 26.0f, banner.y(), banner.width() - 220.0f, banner.height()},
                    reckless::gfx::Justify::kCentredLeft, true);
         // The plate painted as a button paints it, at its own origin.

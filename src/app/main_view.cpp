@@ -51,7 +51,7 @@ void MainView::Show(const Controller &controller)
 
 void MainView::Paint(reckless::gfx::Canvas &c)
 {
-    // The window's colour, a little lighter where the board stands, as a lamp over a table.
+    // The window's color, a little lighter where the board stands, as a lamp over a table.
     c.FillAll(theme::kWindow);
     const auto  area  = board_.bounds().ToFloat();
     const float reach = std::max(area.width(), area.height()) * 0.62f;

@@ -46,7 +46,7 @@ from `~/.claude/CLAUDE.md` and are not repeated here. Skills that apply: `reckle
   on the toolkit's offline audio API, window sizes), the render tool's runs and the window's launch (`app_smoke`).
 - `THIRD-PARTY-NOTICES.txt`: written by `tools/third_party_notices.py <build-dir>` from the build's fetches and the
   toolkit's pins (CTest `notices` checks it); the executable carries it and `LICENSE` as the embedded files
-  `third_party_notices.txt` and `licence.txt`. Write it again when the toolkit moves.
+  `third_party_notices.txt` and `license.txt`. Write it again when the toolkit moves.
 - `packaging/`: `stage.py`, then the Windows installer (Inno Setup), the macOS package with its uninstaller and the
   Linux Debian package and tarball, each with a test script; `build.yml` makes them all unsigned on every pull request,
   `release.yml` (a pushed `vMAJOR.MINOR`, or by hand with `dry_run`) builds them from nothing, signs where the secrets

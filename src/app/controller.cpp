@@ -629,9 +629,9 @@ Score &Controller::CurrentScore() noexcept
     return settings_.is_two_player ? scores_.two_player : scores_.computer;
 }
 
-const theme::PuckColours &Controller::ColoursOf(int player) const noexcept
+const theme::PuckColors &Controller::ColorsOf(int player) const noexcept
 {
-    // Between two people Red is always kMin; against the computer the person's colour is their choice.
+    // Between two people Red is always kMin; against the computer the person's color is their choice.
     const bool is_red = settings_.is_two_player ? player == kMin : (player == kMin) == settings_.is_person_red;
     return is_red ? theme::kRed : theme::kYellow;
 }
@@ -654,8 +654,8 @@ BoardPicture Controller::Picture() const
             picture.pieces[static_cast<std::size_t>(column * game_.height() + row)] = game_.At(column, row);
         }
     }
-    picture.person      = ColoursOf(kMin);
-    picture.computer    = ColoursOf(kMax);
+    picture.person      = ColorsOf(kMin);
+    picture.computer    = ColorsOf(kMax);
     picture.has_marks   = settings_.has_marks;
     picture.hint_column = hint_column_;
     if (motion_)
@@ -690,15 +690,15 @@ BoardPicture Controller::Picture() const
         picture.banner  = StatusText();
         if (phase_ == Phase::kDrawn)
         {
-            picture.banner_colour = theme::kInk;
+            picture.banner_color = theme::kInk;
         }
         else if (settings_.is_two_player)
         {
-            picture.banner_colour = ColoursOf(winner()).light; // between two people, the winner's own colour
+            picture.banner_color = ColorsOf(winner()).light; // between two people, the winner's own color
         }
         else
         {
-            picture.banner_colour = winner() == kMin ? theme::kGood : theme::kBad;
+            picture.banner_color = winner() == kMin ? theme::kGood : theme::kBad;
         }
         break;
     case Phase::kEmptying: {

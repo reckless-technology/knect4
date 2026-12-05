@@ -188,7 +188,7 @@ TEST_F(Board, MapsTheViewOntoTheBoardAtItsScale)
     const reckless::gfx::PointF point = board_.ToBoard({112.0f, 62.0f});
     EXPECT_NEAR(point.x, 100.0f, 0.01f);
     EXPECT_NEAR(point.y, 50.0f, 0.01f);
-    // Twice the size: the board twice as large, centred.
+    // Twice the size: the board twice as large, centerd.
     board_.SetBounds({0, 0, 1568, 1456});
     const reckless::gfx::PointF doubled = board_.ToBoard({224.0f, 124.0f});
     EXPECT_NEAR(doubled.x, 100.0f, 0.01f);
@@ -342,13 +342,13 @@ TEST_F(Views, PanelTellsEveryChoice)
     panel.SetBounds({0, 0, SidePanel::kWidth, MainView::kDesignHeight});
     std::optional<bool>  opponent;
     std::optional<Level> level;
-    std::optional<bool>  colour;
+    std::optional<bool>  color;
     std::optional<bool>  starter;
     std::optional<bool>  sound;
     int                  new_games = 0;
     panel.on_opponent              = [&](bool is_two_player) { opponent = is_two_player; };
     panel.on_level                 = [&](Level chosen) { level = chosen; };
-    panel.on_colour                = [&](bool is_red) { colour = is_red; };
+    panel.on_color                 = [&](bool is_red) { color = is_red; };
     panel.on_starter               = [&](bool does_person_start) { starter = does_person_start; };
     panel.on_sound                 = [&](bool has_sound) { sound = has_sound; };
     panel.on_new_game              = [&] { ++new_games; };
@@ -369,7 +369,7 @@ TEST_F(Views, PanelTellsEveryChoice)
     Press(*computers[1]);
     EXPECT_EQ(opponent, true);
     EXPECT_EQ(level, Level::kHard);
-    EXPECT_EQ(colour, false);
+    EXPECT_EQ(color, false);
     EXPECT_EQ(starter, false);
     EXPECT_EQ(new_games, 1);
     EXPECT_EQ(sound, false); // the toggle was on, as the settings have it, and the press turned it off
@@ -377,12 +377,12 @@ TEST_F(Views, PanelTellsEveryChoice)
     Press(*ButtonOf(panel, "Red"));
     Press(*ButtonOf(panel, "You"));
     EXPECT_EQ(level, Level::kEasy);
-    EXPECT_EQ(colour, true);
+    EXPECT_EQ(color, true);
     EXPECT_EQ(starter, true);
     Press(*computers[0]);
     EXPECT_EQ(opponent, false);
 
-    // Between two people: the level and the colour dimmed, the first move named by colour, the score by colour.
+    // Between two people: the level and the color dimmed, the first move named by color, the score by color.
     controller.SetTwoPlayer(true);
     panel.Show(controller);
     EXPECT_EQ(panel.headline(), "Red to move");
@@ -392,7 +392,7 @@ TEST_F(Views, PanelTellsEveryChoice)
     EXPECT_FALSE(Painted(panel).empty());
 }
 
-TEST_F(Views, PanelPaintsTheWinnersColours)
+TEST_F(Views, PanelPaintsTheWinnersColors)
 {
     SidePanel panel;
     panel.SetHost(&host_);
@@ -448,7 +448,7 @@ namespace
 
 TEST_F(Views, ShowsTheAboutCardAndClosesIt)
 {
-    AboutView about("2.0.0", "The GPLv3 licence's text.", "Skia's notice.");
+    AboutView about("2.0.0", "The GPLv3 license's text.", "Skia's notice.");
     about.SetHost(&host_);
     about.SetBounds({0, 0, MainView::kDesignWidth, MainView::kDesignHeight});
     EXPECT_NE(about.text().find("GPLv3"), std::string::npos);

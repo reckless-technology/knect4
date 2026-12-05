@@ -3,7 +3,7 @@
 # machine that built the binary -
 #
 #   /opt/reckless-technology/bin/knect4
-#       the game, beside the organisation's other apps
+#       the game, beside the organization's other apps
 #   /usr/share/applications/com.recklesstechnology.knect4.desktop
 #       the menu entry
 #   /usr/share/icons/hicolor/256x256/apps/com.recklesstechnology.knect4.png
@@ -53,7 +53,7 @@ Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: Knect 4
 Upstream-Contact: Jonny Reckless <hello@recklesstechnology.com>
 Source: https://github.com/reckless-technology/knect4
-Comment: The third-party parts the game contains are used under the licences
+Comment: The third-party parts the game contains are used under the licenses
  /usr/share/doc/knect4/THIRD-PARTY-NOTICES.txt reproduces.
 
 Files: *
@@ -68,7 +68,7 @@ License: GPL-3.0-or-later
  This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
  warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
  .
- The licence's full text is in /usr/share/doc/knect4/LICENSE.txt; on Debian systems it is also in
+ The license's full text is in /usr/share/doc/knect4/LICENSE.txt; on Debian systems it is also in
  /usr/share/common-licenses/GPL-3.
 COPYRIGHT
 chmod 0644 "$pkg/usr/share/doc/knect4/copyright"

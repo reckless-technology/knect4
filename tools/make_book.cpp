@@ -1,7 +1,7 @@
 // The standard board's opening book, worked out by the solver: for each side the computer may play, every position it
 // can meet up to a depth while it plays the book's moves and the person plays anything, and the best column there -
 // written as src/game/opening_book_data.inc, sorted by key, mirror images folded together. The empty board's move is
-// the centre, which Victor Allis (1988) and James Allen (1988) proved the first player's only winning start; solving it
+// the center, which Victor Allis (1988) and James Allen (1988) proved the first player's only winning start; solving it
 // here would take hours, so it is written in rather than worked out.
 //
 //   knect4_make_book <out.inc> [first-depth] [second-depth] [threads]
@@ -36,7 +36,7 @@ using knect4::Search;
 using Moves = std::vector<int>;
 
 /**
- * The best column in the position after `moves`, by the solver: the position's score, then the first move, centre
+ * The best column in the position after `moves`, by the solver: the position's score, then the first move, center
  * first, whose position scores the same from the mover's side.
  * @param search The solver.
  * @param moves The moves; the game is not over and the side to move has a move.
@@ -100,7 +100,7 @@ int main(int argc, char **argv)
         book[key] = is_mirrored ? Position::kWidth - 1 - column : column;
     };
 
-    // The computer starting: the centre, then each person's answer, level by level.
+    // The computer starting: the center, then each person's answer, level by level.
     record({}, Position::kWidth / 2);
     for (const bool does_computer_start : {true, false})
     {

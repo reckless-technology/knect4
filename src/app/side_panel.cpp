@@ -16,20 +16,20 @@ using reckless::gfx::RectF;
 using reckless::gfx::RectI;
 
 /**
- * A plate for a colour: the window's plate with a small puck of that colour at its left.
- * @param colours The puck's colours.
+ * A plate for a color: the window's plate with a small puck of that color at its left.
+ * @param colors The puck's colors.
  * @return The painter.
  */
-reckless::view::Button::Painter ColourPlatePainter(theme::PuckColours colours)
+reckless::view::Button::Painter ColorPlatePainter(theme::PuckColors colors)
 {
-    return [colours](reckless::gfx::Canvas &c, RectI bounds, std::string_view text, reckless::view::Button::Look look) {
+    return [colors](reckless::gfx::Canvas &c, RectI bounds, std::string_view text, reckless::view::Button::Look look) {
         theme::DrawChoicePlate(c, bounds, look);
         const float radius = static_cast<float>(bounds.height()) * 0.3f;
         if (look.dimmed)
         {
             c.BeginTransparencyLayer(0.4f);
         }
-        art::DrawPuck(c, {14.0f + radius, static_cast<float>(bounds.height()) / 2.0f}, radius, colours);
+        art::DrawPuck(c, {14.0f + radius, static_cast<float>(bounds.height()) / 2.0f}, radius, colors);
         if (look.dimmed)
         {
             c.EndTransparencyLayer();
@@ -60,7 +60,7 @@ reckless::view::Button::Painter CompactChoicePainter()
     };
 }
 
-/** @return The name fields' look: the window's colours, amber where the keyboard is. */
+/** @return The name fields' look: the window's colors, amber where the keyboard is. */
 reckless::view::TextField::Style FieldStyle()
 {
     reckless::view::TextField::Style style;
@@ -113,18 +113,18 @@ void ScoreView::SetScore(const Score &score, std::string first, std::string seco
 
 void ScoreView::Paint(reckless::gfx::Canvas &c)
 {
-    // Against the computer the person's wins in the good colour and the computer's in the bad; between two people each
-    // side's in its own pucks' colour.
+    // Against the computer the person's wins in the good color and the computer's in the bad; between two people each
+    // side's in its own pucks' color.
     const std::array<std::pair<int, std::string>, 3> counts{
         {{score_.min_wins, first_}, {score_.max_wins, second_}, {score_.drawn, "Drawn"}}};
-    const std::array<reckless::gfx::Color, 3> colours{is_two_player_ ? theme::kRed.light : theme::kGood,
-                                                      is_two_player_ ? theme::kYellow.body : theme::kBad, theme::kInk};
+    const std::array<reckless::gfx::Color, 3> colors{is_two_player_ ? theme::kRed.light : theme::kGood,
+                                                     is_two_player_ ? theme::kYellow.body : theme::kBad, theme::kInk};
     const float                               column_width = static_cast<float>(width()) / 3.0f;
     for (std::size_t index = 0; index < counts.size(); ++index)
     {
         const float left = column_width * static_cast<float>(index);
         c.SetFont(fonts::Count());
-        c.SetColor(colours[index]);
+        c.SetColor(colors[index]);
         c.DrawText(std::to_string(counts[index].first), RectF{left, 0.0f, column_width, 38.0f},
                    reckless::gfx::Justify::kCentred, false);
         c.SetFont(fonts::Small());
@@ -148,12 +148,12 @@ SidePanel::SidePanel()
     }
     opponent_section_ = std::make_unique<reckless::app::Section>(shell, "Play against");
     level_section_    = std::make_unique<reckless::app::Section>(shell, "Level");
-    colour_section_   = std::make_unique<reckless::app::Section>(shell, "Your pucks");
+    color_section_    = std::make_unique<reckless::app::Section>(shell, "Your pucks");
     names_section_    = std::make_unique<reckless::app::Section>(shell, "Players");
     starter_section_  = std::make_unique<reckless::app::Section>(shell, "First move");
     board_section_    = std::make_unique<reckless::app::Section>(shell, "Board");
     score_section_    = std::make_unique<reckless::app::Section>(shell, "Score");
-    for (auto *section : {opponent_section_.get(), level_section_.get(), colour_section_.get(), names_section_.get(),
+    for (auto *section : {opponent_section_.get(), level_section_.get(), color_section_.get(), names_section_.get(),
                           starter_section_.get(), board_section_.get(), score_section_.get()})
     {
         AddChild(*section);
@@ -186,14 +186,14 @@ SidePanel::SidePanel()
     for (const bool is_red : {true, false})
     {
         auto plate = std::make_unique<reckless::view::Button>(
-            is_red ? "Red" : "Yellow", ColourPlatePainter(is_red ? theme::kRed : theme::kYellow), [this, is_red] {
-                if (on_colour)
+            is_red ? "Red" : "Yellow", ColorPlatePainter(is_red ? theme::kRed : theme::kYellow), [this, is_red] {
+                if (on_color)
                 {
-                    on_colour(is_red);
+                    on_color(is_red);
                 }
             });
         AddChild(*plate);
-        colours_[is_red ? 0 : 1] = std::move(plate);
+        colors_[is_red ? 0 : 1] = std::move(plate);
     }
     red_name_    = std::make_unique<reckless::view::TextField>(FieldStyle());
     yellow_name_ = std::make_unique<reckless::view::TextField>(FieldStyle());
@@ -310,13 +310,13 @@ void SidePanel::Show(const Controller &controller)
         Resized();
     }
     headline_->SetText(controller.StatusText());
-    reckless::gfx::Color headline_colour = theme::kInk;
+    reckless::gfx::Color headline_color = theme::kInk;
     if (controller.phase() == Phase::kWon)
     {
-        headline_colour = is_two ? controller.ColoursOf(controller.winner()).light
-                                 : (controller.winner() == kMin ? theme::kGood : theme::kBad);
+        headline_color = is_two ? controller.ColorsOf(controller.winner()).light
+                                : (controller.winner() == kMin ? theme::kGood : theme::kBad);
     }
-    headline_->SetColour(headline_colour);
+    headline_->SetColour(headline_color);
     static constexpr std::array<const char *, 4> kLevelNames{"Easy", "Medium", "Hard", "Perfect"};
     const std::string board = std::to_string(settings.board.columns) + " × " + std::to_string(settings.board.rows);
     detail_->SetText(is_two ? "Two players  ·  " + board
@@ -328,8 +328,8 @@ void SidePanel::Show(const Controller &controller)
     {
         levels_[index]->SetOn(static_cast<std::size_t>(settings.level) == index);
     }
-    colours_[0]->SetOn(settings.is_person_red);
-    colours_[1]->SetOn(!settings.is_person_red);
+    colors_[0]->SetOn(settings.is_person_red);
+    colors_[1]->SetOn(!settings.is_person_red);
     // A name field being typed into is left to the person.
     if (!red_name_->has_focus() && red_name_->text() != settings.red_name)
     {
@@ -366,16 +366,16 @@ void SidePanel::Paint(reckless::gfx::Canvas &c)
 
 void SidePanel::PaintOverChildren(reckless::gfx::Canvas &c)
 {
-    // Each name field's puck beside it, in its player's colour and with its mark, so the names read as the colours.
+    // Each name field's puck beside it, in its player's color and with its mark, so the names read as the colors.
     if (!is_two_player_)
     {
         return;
     }
-    for (const auto &[field, colours] :
+    for (const auto &[field, colors] :
          {std::pair{red_name_.get(), theme::kRed}, std::pair{yellow_name_.get(), theme::kYellow}})
     {
         const RectI bounds = field->bounds();
-        art::DrawPuck(c, {static_cast<float>(bounds.x()) - 16.0f, static_cast<float>(bounds.CentreY())}, 11.0f, colours,
+        art::DrawPuck(c, {static_cast<float>(bounds.x()) - 16.0f, static_cast<float>(bounds.CentreY())}, 11.0f, colors,
                       true);
     }
 }
@@ -420,10 +420,10 @@ void SidePanel::Resized()
     if (is_two_player_)
     {
         level_section_->SetVisible(false);
-        colour_section_->SetVisible(false);
+        color_section_->SetVisible(false);
         hide(levels_.begin(), levels_.end());
-        hide(colours_.begin(), colours_.end());
-        // The names, each field with its colour's puck at its left.
+        hide(colors_.begin(), colors_.end());
+        // The names, each field with its color's puck at its left.
         const int names_height =
             reckless::app::Section::kTitleHeight + 2 * kFieldHeight + kGap + 2 * reckless::app::Section::kPadding;
         names_section_->SetVisible(true);
@@ -442,7 +442,7 @@ void SidePanel::Resized()
         red_name_->SetVisible(false);
         yellow_name_->SetVisible(false);
         lay_row(*level_section_, levels_.begin(), levels_.end());
-        lay_row(*colour_section_, colours_.begin(), colours_.end());
+        lay_row(*color_section_, colors_.begin(), colors_.end());
         lay_row(*starter_section_, starters_.begin(), starters_.begin() + 2);
         starters_[2]->SetVisible(false);
     }

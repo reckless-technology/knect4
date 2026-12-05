@@ -132,7 +132,7 @@ int main(int argc, char **argv)
     knect4::app::SidePanel &panel = view.panel();
     panel.on_opponent             = [&](bool is_two_player) { controller.SetTwoPlayer(is_two_player); };
     panel.on_level                = [&](knect4::app::Level level) { controller.SetLevel(level); };
-    panel.on_colour               = [&](bool is_person_red) { controller.SetPersonRed(is_person_red); };
+    panel.on_color                = [&](bool is_person_red) { controller.SetPersonRed(is_person_red); };
     panel.on_starter              = [&](bool does_person_start) { controller.SetPersonStarts(does_person_start); };
     panel.on_alternate            = [&](bool does_alternate) { controller.SetAlternate(does_alternate); };
     panel.on_board                = [&](knect4::BoardSize size) { controller.SetBoardSize(size); };

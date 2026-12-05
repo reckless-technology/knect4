@@ -70,14 +70,14 @@ bool Write(const reckless::gfx::Image &image, const std::string &path)
 /// The pucks the icon's board holds: the column, the row counted from the bottom, and whose puck it is.
 struct IconPuck
 {
-    int                                    column;  ///< The column, 0 at the left.
-    int                                    row;     ///< The row, 0 at the bottom.
-    const knect4::app::theme::PuckColours *colours; ///< Red's or Yellow's.
+    int                                   column; ///< The column, 0 at the left.
+    int                                   row;    ///< The row, 0 at the bottom.
+    const knect4::app::theme::PuckColors *colors; ///< Red's or Yellow's.
 };
 
 /**
  * The icon: a whole five by four board part way through a game, a red puck held over the middle column ready to drop,
- * on a rounded square of the window's colour. Drawn by the board's own art at whatever size is asked for, so every
+ * on a rounded square of the window's color. Drawn by the board's own art at whatever size is asked for, so every
  * size the platforms take is drawn rather than scaled from one picture.
  * @param size Its side, in pixels.
  * @param path Where to write it.
@@ -103,17 +103,17 @@ int RenderIcon(int size, const std::string &path)
 
         // The board and the puck about to drop into it, fitted to the square: the puck rests on the frame's top edge
         // rather than at the height the board view holds it, which leaves room above for the banner the icon has no
-        // use for. From the top of that puck down to the frame's bottom edge, centred on the frame, at the scale that
-        // leaves a margin of the window's colour all round.
+        // use for. From the top of that puck down to the frame's bottom edge, centerd on the frame, at the scale that
+        // leaves a margin of the window's color all round.
         const art::Layout layout(5, 4);
         const float       held_y         = art::kFrameTop - art::kPuckRadius + 8.0f;
         const float       held_top       = held_y - art::kPuckRadius;
         const float       content_height = layout.FrameBottom() - held_top;
         const float       content_width  = layout.FrameWidth();
         const float       scale          = 224.0f / std::max(content_width, content_height);
-        const float       centre_x       = layout.Frame().CentreX();
-        const float       centre_y       = (held_top + layout.FrameBottom()) / 2.0f;
-        c.AddTransform(reckless::gfx::Affine::Translation(-centre_x, -centre_y)
+        const float       center_x       = layout.Frame().CentreX();
+        const float       center_y       = (held_top + layout.FrameBottom()) / 2.0f;
+        c.AddTransform(reckless::gfx::Affine::Translation(-center_x, -center_y)
                            .FollowedBy(reckless::gfx::Affine::Scale(scale))
                            .Translated(128.0f, 128.0f));
 
@@ -126,7 +126,7 @@ int RenderIcon(int size, const std::string &path)
         {
             art::DrawPuck(c,
                           {layout.ColumnX(static_cast<float>(puck.column)), layout.RowY(static_cast<float>(puck.row))},
-                          art::kPuckRadius, *puck.colours);
+                          art::kPuckRadius, *puck.colors);
         }
         // The puck about to drop, then the frame over the lot, so the frame's top rail cuts across the foot of that
         // puck as it does across a puck standing in a slot.

@@ -26,7 +26,7 @@ std::string EmbeddedText(const char *name)
     return std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size());
 }
 
-/** @return The scrolling text's look: the window's colours, the interface's face a size small. */
+/** @return The scrolling text's look: the window's colors, the interface's face a size small. */
 reckless::view::TextView::Style TextStyle()
 {
     reckless::view::TextView::Style style;
@@ -41,23 +41,23 @@ reckless::view::TextView::Style TextStyle()
 
 } // namespace
 
-AboutView::AboutView(std::string version, std::string licence, std::string notices) : version_(std::move(version))
+AboutView::AboutView(std::string version, std::string license, std::string notices) : version_(std::move(version))
 {
     SetOpaque(false);
-    if (licence.empty())
+    if (license.empty())
     {
-        licence = EmbeddedText("licence.txt");
+        license = EmbeddedText("license.txt");
     }
     if (notices.empty())
     {
         notices = EmbeddedText("third_party_notices.txt");
     }
     text_            = std::make_unique<reckless::view::TextView>(TextStyle());
-    std::string text = licence + (notices.empty() || licence.empty() ? std::string() : "\n\n") + notices;
+    std::string text = license + (notices.empty() || license.empty() ? std::string() : "\n\n") + notices;
     if (text.empty())
     {
         // A build that carries neither file: where the reader finds them.
-        text = "The licence (GPLv3 or later) and the third-party notices are in LICENSE and THIRD-PARTY-NOTICES.txt, "
+        text = "The license (GPLv3 or later) and the third-party notices are in LICENSE and THIRD-PARTY-NOTICES.txt, "
                "installed beside the game and in its source.";
     }
     text_->SetText(text);

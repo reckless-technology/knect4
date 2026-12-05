@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Write THIRD-PARTY-NOTICES.txt: what Knect 4's executable contains from elsewhere, each part's licence as it ships.
+"""Write THIRD-PARTY-NOTICES.txt: what Knect 4's executable contains from elsewhere, each part's license as it ships.
 
-Every licence text is read from the source it governs, in the trees the build fetched (FETCHCONTENT_BASE_DIR, read from
+Every license text is read from the source it governs, in the trees the build fetched (FETCHCONTENT_BASE_DIR, read from
 the build tree's CMakeCache.txt, or the tree a FETCHCONTENT_SOURCE_DIR_<NAME> entry there names in its place), and every
 version from the toolkit's pins (external/reckless-toolkit/cmake/ToolkitPins.cmake), the fetched headers or the fonts
 themselves, so the notices can only say what the build compiles. The parts are the ones the executable holds, read off
-its link map: Skia and the libraries it bundles, which the window draws through - Skia's own code with its colour
+its link map: Skia and the libraries it bundles, which the window draws through - Skia's own code with its color
 management (skcms) and its PNG decoder, libpng and zlib, whose SIMD routines are the Chromium authors', and on Linux
 FreeType; and the Noto Serif typeface it carries. The toolkit's audio device layer, which plays the clicks, is the
 toolkit's own code on the system's audio APIs and holds nothing of another's. Of the toolkit's fetches none is in the
-executable: Monocypher (the licence check), the audio file decoders (dr_libs, stb) and the ASIO SDK are on no link line
-of it or have nothing of theirs linked, and GoogleTest is the suites' alone. The skia-pack carries the licences of libpng, zlib and FreeType, read from it here; Skia's own and
+executable: Monocypher (the license check), the audio file decoders (dr_libs, stb) and the ASIO SDK are on no link line
+of it or have nothing of theirs linked, and GoogleTest is the suites' alone. The skia-pack carries the licenses of libpng, zlib and FreeType, read from it here; Skia's own and
 the Chromium source tree's, which the pack lacks, are fetched by the toolkit beside it
 (external/reckless-toolkit/skia/CMakeLists.txt) and read from there. The four platforms' packs carry the same files, so
-the notices are the same from any build tree; a licence file the pack gains stops the script until it is read.
+the notices are the same from any build tree; a license file the pack gains stops the script until it is read.
 
     python3 tools/third_party_notices.py <build-dir>           writes THIRD-PARTY-NOTICES.txt at the root
     python3 tools/third_party_notices.py <build-dir> --check   exits 1 if the committed file is not what it writes
@@ -32,11 +32,11 @@ ROOT = Path(__file__).resolve().parent.parent
 TOOLKIT = ROOT / "external" / "reckless-toolkit"
 WIDTH = 100
 
-# Every licence-like file of the skia-pack release: the three the notices reproduce (libpng's, zlib's, FreeType's), the
+# Every license-like file of the skia-pack release: the three the notices reproduce (libpng's, zlib's, FreeType's), the
 # GPL FreeType also offers, those of libwebp and HarfBuzz, which nothing links, and those of ANGLE, SwiftShader and the
-# Vulkan headers, whose headers alone the pack carries. A file outside the list is a licence the pack has gained, to be
+# Vulkan headers, whose headers alone the pack carries. A file outside the list is a license the pack has gained, to be
 # read before the notices are written again.
-SKIA_PACK_LICENCE_FILES = {
+SKIA_PACK_LICENSE_FILES = {
     "third_party/externals/libpng/LICENSE", "third_party/externals/zlib/LICENSE",
     "third_party/externals/libwebp/COPYING", "third_party/externals/libwebp/PATENTS",
     "third_party/externals/harfbuzz/COPYING", "third_party/externals/freetype/docs/FTL.TXT",
@@ -52,9 +52,9 @@ def read(path):
 
 
 def uncomment(block):
-    """A licence quoted in a C or C++ comment, with the comment's markers taken off and its own layout kept: a run of //
+    """A license quoted in a C or C++ comment, with the comment's markers taken off and its own layout kept: a run of //
     lines loses each line's // and the space after it; a /* */ block loses its two delimiters alone, since a line inside
-    one that starts with an asterisk is the licence's own bullet. Then the common indent goes."""
+    one that starts with an asterisk is the license's own bullet. Then the common indent goes."""
     lines = [line.rstrip() for line in block.split("\n")]
     if all(line.lstrip().startswith("//") or not line.strip() for line in lines):
         lines = [re.sub(r"^\s*// ?", "", line) for line in lines]
@@ -95,11 +95,11 @@ def fetched_trees(build):
 
 def skia_pack_dir(src):
     """The skia-pack release's root: whichever platform's package the build fetched (each carries the same headers and
-    licence files)."""
+    license files)."""
     for name in ("skia_macos_arm64", "skia_macos_x64", "skia_windows_x64", "skia_linux_x64"):
         if (src(name) / "third_party" / "externals").is_dir():
             return src(name)
-    sys.exit("the notices carry the licences of what the window links of the skia-pack, read from the pack, which this "
+    sys.exit("the notices carry the licenses of what the window links of the skia-pack, read from the pack, which this "
              "build tree did not fetch: a tree with the window on (KNECT4_GUI)")
 
 
@@ -148,16 +148,16 @@ def build(build_dir):
 
     pack = skia_pack_dir(src)
     externals = pack / "third_party" / "externals"
-    licence_files = {f.relative_to(pack).as_posix() for f in pack.rglob("*")
+    license_files = {f.relative_to(pack).as_posix() for f in pack.rglob("*")
                      if f.is_file() and re.fullmatch(r"(licen[cs]e|copying|patents|ftl|gplv?\d*)(\.txt|\.md)?",
                                                      f.name, re.I)}
-    if licence_files != SKIA_PACK_LICENCE_FILES:
-        sys.exit(f"the skia-pack release's licence files are not the ones the notices read - new: "
-                 f"{sorted(licence_files - SKIA_PACK_LICENCE_FILES)}, gone: "
-                 f"{sorted(SKIA_PACK_LICENCE_FILES - licence_files)}: read them")
+    if license_files != SKIA_PACK_LICENSE_FILES:
+        sys.exit(f"the skia-pack release's license files are not the ones the notices read - new: "
+                 f"{sorted(license_files - SKIA_PACK_LICENSE_FILES)}, gone: "
+                 f"{sorted(SKIA_PACK_LICENSE_FILES - license_files)}: read them")
     for header in (pack / "include" / "core" / "SkCanvas.h", pack / "modules" / "skcms" / "skcms.h"):
         if "Use of this source code is governed by a BSD-style license" not in read(header):
-            sys.exit(f"{header.name} no longer gives its licence as Skia's BSD-style licence: read it")
+            sys.exit(f"{header.name} no longer gives its license as Skia's BSD-style license: read it")
     for header in ("adler32_simd.h", "crc32_simd.h", "cpu_features.h", "slide_hash_simd.h"):
         if "found in the Chromium source repository LICENSE file" not in read(externals / "zlib" / header):
             sys.exit(f"zlib's {header} no longer points at the Chromium source repository's LICENSE: read it")
@@ -190,11 +190,11 @@ def build(build_dir):
         "skia": (f"Skia m{skia_milestone}, skia-pack {p['RECKLESS_SKIA_TAG']}", APP, prose(
             f"Knect 4 draws its window through Skia m{skia_milestone}, linked from the prebuilt static libraries of "
             f"the skia-pack release {p['RECKLESS_SKIA_TAG']}, built from Skia's commit {p['RECKLESS_SKIA_COMMIT']}. "
-            "It holds Skia's own code - its raster renderer, its colour management (skcms) and its PNG decoder - and, "
+            "It holds Skia's own code - its raster renderer, its color management (skcms) and its PNG decoder - and, "
             f"of the libraries the release bundles, libpng and zlib (sections {n['png_skia']} and {n['zlib_skia']}), "
             f"and on Linux FreeType (section {n['freetype']}), which draws the text there; it declines every other "
             "image decoder, so no other bundled library is linked.",
-            "Skia's licence, the LICENSE file of its source tree at that commit, which skcms, a part of the same tree, "
+            "Skia's license, the LICENSE file of its source tree at that commit, which skcms, a part of the same tree, "
             "shares:"), skia_licence),
         "png_skia": (f"libpng {skia_png_version}, in Skia", APP, read(externals / "libpng" / "LICENSE")),
         "zlib_skia": (f"zlib {skia_zlib_version}, in Skia", APP, read(externals / "zlib" / "LICENSE"), prose(
@@ -204,7 +204,7 @@ def build(build_dir):
             "from:"), chromium_licence),
         "freetype": (f"FreeType {freetype_version}, in Skia", f"{APP} on Linux", prose(
             "This software is based in part on the work of the FreeType Team. FreeType is used under the FreeType "
-            "License, the first of the two licences it offers.", freetype_credit), ftl),
+            "License, the first of the two licenses it offers.", freetype_credit), ftl),
     }
 
     rows = []
@@ -214,8 +214,8 @@ def build(build_dir):
     head = ("THIRD-PARTY NOTICES\n\n" + prose(
         "Knect 4 is copyright (C) 2014-2026 Jonny Reckless and licensed under the GNU General Public License "
         "version 3 or later (LICENSE). Its "
-        "executable contains the third-party software below, each part used under its own licence, which this file "
-        "reproduces wherever the licence asks for it.") +
+        "executable contains the third-party software below, each part used under its own license, which this file "
+        "reproduces wherever the license asks for it.") +
         "\n\nWhere each part is used\n\n" + "\n".join(rows) + "\n")
     parts = [head] + [section(n[key], *sections[key]) for key in keys]
     return "\n\n".join(s.rstrip("\n") for s in parts) + "\n"

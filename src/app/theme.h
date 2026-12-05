@@ -1,5 +1,5 @@
 #pragma once
-/// @file theme.h The window's colours and fonts: the Reckless apps' dark look (the cream ink, the amber accent, Noto
+/// @file theme.h The window's colors and fonts: the Reckless apps' dark look (the cream ink, the amber accent, Noto
 /// Serif), and the board's blue plastic and the pucks' red and yellow.
 
 #include "AppTheme.h"
@@ -18,7 +18,7 @@ namespace knect4::app::theme
 
 using reckless::gfx::Color;
 
-inline constexpr Color kWindow{0xff29282cu};   ///< The window's colour, behind the board.
+inline constexpr Color kWindow{0xff29282cu};   ///< The window's color, behind the board.
 inline constexpr Color kPanel{0xff1b1a1du};    ///< The side panel: one step darker.
 inline constexpr Color kRow{0xff222125u};      ///< A row of a list.
 inline constexpr Color kRule{0xff3b3936u};     ///< The rules and the frames round a section.
@@ -38,15 +38,15 @@ inline constexpr Color kBoardMid{0xff2363c4u};
 inline constexpr Color kBoardDark{0xff17479bu};
 inline constexpr Color kStand{0xff163f8au};
 
-/** The symbol a puck carries where marks are shown, so the two sides differ by more than colour. */
+/** The symbol a puck carries where marks are shown, so the two sides differ by more than color. */
 enum class Mark
 {
     kCross, ///< An upright cross: Red's.
     kStar,  ///< A five-pointed star: Yellow's.
 };
 
-/** A puck's colours: its body, the light its raised rim catches and the shade beneath it; and its mark. */
-struct PuckColours
+/** A puck's colors: its body, the light its raised rim catches and the shade beneath it; and its mark. */
+struct PuckColors
 {
     Color body;  ///< The face.
     Color light; ///< Where the light falls.
@@ -54,10 +54,10 @@ struct PuckColours
     Mark  mark;  ///< Its symbol.
 };
 
-inline constexpr PuckColours kRed{Color{0xffd8312cu}, Color{0xfff4736bu}, Color{0xff7e1210u}, Mark::kCross};
-inline constexpr PuckColours kYellow{Color{0xfff3c419u}, Color{0xffffe680u}, Color{0xffa67a00u}, Mark::kStar};
+inline constexpr PuckColors kRed{Color{0xffd8312cu}, Color{0xfff4736bu}, Color{0xff7e1210u}, Mark::kCross};
+inline constexpr PuckColors kYellow{Color{0xfff3c419u}, Color{0xffffe680u}, Color{0xffa67a00u}, Mark::kStar};
 
-/** @return The window's colours as the toolkit's app shell and its widgets take them. */
+/** @return The window's colors as the toolkit's app shell and its widgets take them. */
 inline reckless::app::Theme Shell()
 {
     return {kWindow, kRule, kPanel, kRow, kInk, kMuted, kFaint, kAmber, kAmberDim, kGood, kBad};
@@ -119,7 +119,7 @@ namespace knect4::app::theme
 {
 
 /**
- * The window's buttons: the series' button plate in the window's colours (look::DrawButtonPlate), with a toggle's lamp
+ * The window's buttons: the series' button plate in the window's colors (look::DrawButtonPlate), with a toggle's lamp
  * at its left (look::DrawPlateLamp), and its caption in the interface's face.
  * @return The painter.
  */
@@ -163,9 +163,9 @@ inline void DrawChoicePlate(reckless::gfx::Canvas &c, reckless::gfx::RectI bound
 }
 
 /**
- * A choice's caption colour: amber while it is the one taken, faint while it cannot be chosen.
+ * A choice's caption color: amber while it is the one taken, faint while it cannot be chosen.
  * @param look How the plate stands.
- * @return The colour.
+ * @return The color.
  */
 inline Color ChoiceInk(reckless::view::Button::Look look)
 {
@@ -195,7 +195,7 @@ inline reckless::view::Button::Painter ChoicePainter()
 }
 
 /**
- * The drawn menu bar (Linux's, and the window drawn to an image): the panel's colour under the interface's face.
+ * The drawn menu bar (Linux's, and the window drawn to an image): the panel's color under the interface's face.
  * @return The bar's look.
  */
 inline reckless::app::MenuBarStyle MenuBarLook()
