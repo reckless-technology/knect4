@@ -5,7 +5,7 @@
 # only when its `pages.yml` runs; this sends it the `knect4-release` repository_dispatch it accepts, so the new
 # version shows at once rather than at the website's daily run, which stays the fallback if this fails or is skipped.
 #
-# Needs the organisation secret PUBLIC_RELEASES_TOKEN (visible to all repositories): a fine-grained token of Jonny's
+# Needs the organization secret PUBLIC_RELEASES_TOKEN (visible to all repositories): a fine-grained token of Jonny's
 # with Contents read and write on website and the public release repositories. The built-in GITHUB_TOKEN cannot dispatch to another repository, which is why a
 # token of its own is needed. `workflow_dispatch` fires it by hand.
 name: Notify website
@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$GH_TOKEN" ]; then
-            echo "::error::the organisation secret PUBLIC_RELEASES_TOKEN is not set or not visible to this repository; it is a fine-grained token of Jonny's with Contents read and write on website and the public release repositories (organisation Settings > Secrets and variables > Actions). The website's daily run will pick the release up meanwhile."
+            echo "::error::the organization secret PUBLIC_RELEASES_TOKEN is not set or not visible to this repository; it is a fine-grained token of Jonny's with Contents read and write on website and the public release repositories (organization Settings > Secrets and variables > Actions). The website's daily run will pick the release up meanwhile."
             exit 1
           fi
           gh api repos/reckless-technology/website/dispatches -f event_type=knect4-release

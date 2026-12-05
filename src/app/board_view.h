@@ -14,7 +14,7 @@ namespace knect4::app
 {
 
 /**
- * The board and its stand, scaled to fit the view and centred in it. The pucks at rest and the falling one are drawn
+ * The board and its stand, scaled to fit the view and centerd in it. The pucks at rest and the falling one are drawn
  * behind the frame, so a falling puck shows through the holes as it passes them; the held puck and the banner in front.
  */
 class BoardView final : public reckless::view::View

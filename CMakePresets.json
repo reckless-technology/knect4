@@ -17,7 +17,7 @@
         },
         {
             "name": "debug",
-            "displayName": "Debug: the game and its suites, unoptimised, with the debugger's information",
+            "displayName": "Debug: the game and its suites, unoptimized, with the debugger's information",
             "inherits": "base",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Debug"
@@ -46,7 +46,7 @@
         },
         {
             "name": "sanitize",
-            "displayName": "Sanitizers: address and undefined behaviour over everything, unoptimised (gcc or clang)",
+            "displayName": "Sanitizers: address and undefined behavior over everything, unoptimized (gcc or clang)",
             "inherits": "base",
             "condition": {
                 "type": "notEquals",
@@ -60,7 +60,7 @@
         },
         {
             "name": "tsan",
-            "displayName": "ThreadSanitizer over everything, optimised a little (gcc or clang)",
+            "displayName": "ThreadSanitizer over everything, optimized a little (gcc or clang)",
             "inherits": "base",
             "condition": {
                 "type": "notEquals",
@@ -74,7 +74,7 @@
         },
         {
             "name": "coverage-windows",
-            "displayName": "Coverage, Windows: the game's own code unoptimised under clang-cl, LLVM source-based",
+            "displayName": "Coverage, Windows: the game's own code unoptimized under clang-cl, LLVM source-based",
             "inherits": "base",
             "condition": {
                 "type": "equals",

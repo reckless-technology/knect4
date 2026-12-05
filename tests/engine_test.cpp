@@ -312,12 +312,12 @@ TEST(Engine, StopsTheMoveItIsAsked)
     EXPECT_GT(engine.nodes(), 0u);
 }
 
-TEST(Engine, JudgesThreatsAndTheCentre)
+TEST(Engine, JudgesThreatsAndTheCenter)
 {
     EXPECT_EQ(Search<Position>::Judge(Position()), 0);
-    // X in the centre, O to move: the judgement is from O's side, behind.
+    // X in the center, O to move: the judgment is from O's side, behind.
     EXPECT_LT(Search<Position>::Judge(After({3})), 0);
-    // X three across the bottom with both ends open, O to move: far behind, but still a judgement, not a loss.
+    // X three across the bottom with both ends open, O to move: far behind, but still a judgment, not a loss.
     const int judged = Search<Position>::Judge(After({2, 6, 3, 6, 4}));
     EXPECT_LT(judged, 0);
     EXPECT_GT(judged, -kWinScale);
@@ -494,7 +494,7 @@ namespace knect4
 namespace
 {
 
-TEST(OpeningBook, OpensInTheCentreAndFindsMirrorImages)
+TEST(OpeningBook, OpensInTheCenterAndFindsMirrorImages)
 {
     const OpeningBook &book = OpeningBook::Standard();
     ASSERT_GE(book.size(), 1u);

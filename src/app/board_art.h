@@ -14,13 +14,13 @@ namespace knect4::app::art
 using reckless::gfx::PointF;
 using reckless::gfx::RectF;
 
-inline constexpr float kPitch       = 80.0f;  ///< From one slot's centre to the next.
+inline constexpr float kPitch       = 80.0f;  ///< From one slot's center to the next.
 inline constexpr float kHoleRadius  = 32.0f;  ///< A hole in the frame.
 inline constexpr float kPuckRadius  = 30.5f;  ///< A puck's face, a little inside its hole.
 inline constexpr float kFrameMargin = 22.0f;  ///< The frame round the holes, the slider's rail in its foot.
 inline constexpr float kFrameLeft   = 78.0f;  ///< The frame's left edge: room for the stand's post and foot.
 inline constexpr float kFrameTop    = 108.0f; ///< Its top edge: room above for the held puck and the banner.
-inline constexpr float kHoverY      = 50.0f;  ///< The centre of the puck held above the board.
+inline constexpr float kHoverY      = 50.0f;  ///< The center of the puck held above the board.
 
 /**
  * A board's layout, in its design pixels: the frame round `columns` x `rows` holes a pitch apart, the stand either side
@@ -94,7 +94,7 @@ class Layout
 
     /**
      * @param column A column, 0 at the left; a fraction for a puck between two.
-     * @return The x of the column's slots' centres.
+     * @return The x of the column's slots' centers.
      */
     constexpr float ColumnX(float column) const noexcept
     {
@@ -103,7 +103,7 @@ class Layout
 
     /**
      * @param row A row, 0 at the bottom; a fraction, or below 0, for a puck on its way.
-     * @return The y of the row's slots' centres.
+     * @return The y of the row's slots' centers.
      */
     constexpr float RowY(float row) const noexcept
     {
@@ -138,12 +138,12 @@ class Layout
  * A puck's face: its body shaded as a disc lit from the upper left, a raised rim round it, a recessed face inside with
  * two grooves, and a gloss; with its side's mark on it where `has_mark` is set.
  * @param c The canvas.
- * @param centre Its centre.
+ * @param center Its center.
  * @param radius Its radius.
- * @param colours Its colours and mark.
+ * @param colors Its colors and mark.
  * @param has_mark Whether the mark is drawn.
  */
-void DrawPuck(reckless::gfx::Canvas &c, PointF centre, float radius, const theme::PuckColours &colours,
+void DrawPuck(reckless::gfx::Canvas &c, PointF center, float radius, const theme::PuckColors &colors,
               bool has_mark = false);
 
 /**
@@ -173,11 +173,11 @@ void DrawStand(reckless::gfx::Canvas &c, const Layout &layout);
 /**
  * A ring round a slot: the winning line's glow, the hint, or the faint mark of where a puck would land.
  * @param c The canvas.
- * @param centre The slot's centre.
- * @param colour The ring's colour.
+ * @param center The slot's center.
+ * @param color The ring's color.
  * @param thickness Its width.
  */
-void DrawSlotRing(reckless::gfx::Canvas &c, PointF centre, reckless::gfx::Color colour, float thickness);
+void DrawSlotRing(reckless::gfx::Canvas &c, PointF center, reckless::gfx::Color color, float thickness);
 
 /**
  * The keyboard's marker: an amber chevron on the frame's top edge over the column the keys hold the puck over.

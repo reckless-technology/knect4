@@ -3,7 +3,7 @@
   Measure the line coverage of the game's own code (src/) on Windows, and fail under 95 %.
 
 .DESCRIPTION
-  Builds the coverage-windows preset (clang-cl, the game's code unoptimised and instrumented for LLVM's source-based
+  Builds the coverage-windows preset (clang-cl, the game's code unoptimized and instrumented for LLVM's source-based
   coverage), runs its test preset - every suite, the window's launch and the render tool's pictures, each process
   writing its own profile through LLVM_PROFILE_FILE's %p-%m - merges the profiles with llvm-profdata, and reads them
   with llvm-cov over every binary the tests ran: the report on the console, an lcov file and the totals in JSON under

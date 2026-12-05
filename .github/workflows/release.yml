@@ -14,11 +14,11 @@ name: release
 # checks all four are there. Nothing here publishes a release, pushes a tag or copies a release anywhere else; that is
 # done by hand. A draft of the same version left by an earlier run is replaced; a published release of it stops the run.
 #
-# Signing, with the organisation's secrets where this repository has them, and unsigned with a warning where it does
+# Signing, with the organization's secrets where this repository has them, and unsigned with a warning where it does
 # not: on Windows the installer and its uninstaller through SSL.com's eSigner (CodeSignTool by hash, the toolkit's
 # tools/esigner-sign.ps1; the account checked before the build, which spends no signing) whenever ESIGNER_USERNAME is
 # set; on macOS the app with the Developer ID Application identity and the hardened runtime (packaging/macos/sign.sh),
-# the installer with the Developer ID Installer identity, notarised by Apple and stapled (the toolkit's
+# the installer with the Developer ID Installer identity, notarized by Apple and stapled (the toolkit's
 # tools/sign-mac.sh on a keychain of the job's own) whenever MACOS_DEVELOPER_ID_APPLICATION_P12 is set.
 on:
   push:
@@ -317,7 +317,7 @@ jobs:
 
   # macOS, universal, for 13.3 on, in a tree built from nothing on the Apple silicon runner: every suite natively, both
   # slices and the floor held, then - where the signing secrets are set - the app signed, the installer signed,
-  # notarised, stapled and held to the signed stage; otherwise the installer unsigned and held to its stage.
+  # notarized, stapled and held to the signed stage; otherwise the installer unsigned and held to its stage.
   macos:
     name: Package macOS
     needs: verify
@@ -342,7 +342,7 @@ jobs:
           if [ -n "$MACOS_DEVELOPER_ID_APPLICATION_P12" ]; then
             echo "sign=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::no macOS signing secrets in this repository: the macOS installer is unsigned and not notarised"
+            echo "::warning::no macOS signing secrets in this repository: the macOS installer is unsigned and not notarized"
             echo "sign=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Configure
@@ -399,7 +399,7 @@ jobs:
             export RECKLESS_INSTALLER_IDENTITY RECKLESS_APPLICATION_IDENTITY
           fi
           packaging/macos/make_installer.sh build/release-dist "$VERSION" "$pkg"
-      - name: Notarise the installer
+      - name: Notarize the installer
         if: steps.signing.outputs.sign == 'true'
         env:
           MACOS_NOTARY_KEY_P8: ${{ secrets.MACOS_NOTARY_KEY_P8 }}

@@ -298,7 +298,7 @@ TEST(Controller, StopsAThinkingComputerForANewGame)
     EXPECT_EQ(controller.phase(), Phase::kPersonToMove);
 }
 
-TEST(Controller, ChangesColoursAtOnceAndLevelForTheNextSearch)
+TEST(Controller, ChangesColorsAtOnceAndLevelForTheNextSearch)
 {
     Controller controller(nullptr);
     EXPECT_EQ(controller.Picture().person.body, theme::kRed.body);
@@ -371,7 +371,7 @@ Settings TwoPlayers()
     return settings;
 }
 
-TEST(TwoPlayers, TakeTurnsWithTheHandInEachOnesColour)
+TEST(TwoPlayers, TakeTurnsWithTheHandInEachOnesColor)
 {
     Clicks     clicks;
     Controller controller(&clicks, TwoPlayers());
@@ -401,7 +401,7 @@ TEST(TwoPlayers, TakeTurnsWithTheHandInEachOnesColour)
     EXPECT_EQ(controller.mover(), kMin);
 }
 
-TEST(TwoPlayers, NameTheWinnerByColourAndKeepAScoreOfTheirOwn)
+TEST(TwoPlayers, NameTheWinnerByColorAndKeepAScoreOfTheirOwn)
 {
     Controller controller(nullptr, TwoPlayers());
     // Red across the bottom, Yellow on top of each; Yellow's fourth would come next, but Red's comes first.
@@ -413,7 +413,7 @@ TEST(TwoPlayers, NameTheWinnerByColourAndKeepAScoreOfTheirOwn)
     EXPECT_EQ(controller.winner(), kMin);
     EXPECT_EQ(controller.StatusText(), "Red wins!");
     EXPECT_EQ(controller.Picture().banner, "Red wins!");
-    EXPECT_EQ(controller.Picture().banner_colour, theme::kRed.light);
+    EXPECT_EQ(controller.Picture().banner_color, theme::kRed.light);
     EXPECT_EQ(controller.score().min_wins, 1);
 
     // Yellow's win, counted for Yellow.
@@ -452,15 +452,15 @@ TEST(TwoPlayers, LetYellowStartAndBeginAfreshWhenTheOpponentChanges)
     EXPECT_EQ(controller.phase(), Phase::kComputerThinking);
 }
 
-TEST(TwoPlayers, IgnoreTheComputerChoicesInTheirColours)
+TEST(TwoPlayers, IgnoreTheComputerChoicesInTheirColors)
 {
-    // The person's colour choice is the computer game's; between two people Red is always kMin.
+    // The person's color choice is the computer game's; between two people Red is always kMin.
     Settings settings      = TwoPlayers();
     settings.is_person_red = false;
     Controller controller(nullptr, settings);
-    EXPECT_EQ(controller.ColoursOf(kMin).body, theme::kRed.body);
+    EXPECT_EQ(controller.ColorsOf(kMin).body, theme::kRed.body);
     controller.SetTwoPlayer(false);
-    EXPECT_EQ(controller.ColoursOf(kMin).body, theme::kYellow.body);
+    EXPECT_EQ(controller.ColorsOf(kMin).body, theme::kYellow.body);
 }
 
 TEST(Menus, OfferAFriendAndDimWhatTwoPlayersDoNotUse)
@@ -550,7 +550,7 @@ TEST(Controller, ShowsTheComputersPuckAsItAimsAndFalls)
     EXPECT_FALSE(controller.Picture().held.has_value());
 }
 
-TEST(Controller, GlowsAfterTheGameAndColoursTheBannerByWhoWon)
+TEST(Controller, GlowsAfterTheGameAndColorsTheBannerByWhoWon)
 {
     Controller controller(nullptr);
     controller.PlaceMoves({0, 3, 0, 3, 1, 3, 6, 3});
@@ -558,15 +558,15 @@ TEST(Controller, GlowsAfterTheGameAndColoursTheBannerByWhoWon)
     const float first = controller.Picture().glow;
     controller.Frame(0.3);
     EXPECT_NE(controller.Picture().glow, first);
-    EXPECT_EQ(controller.Picture().banner_colour, theme::kBad);
+    EXPECT_EQ(controller.Picture().banner_color, theme::kBad);
     EXPECT_EQ(controller.Picture().winning.size(), 4u);
 
     controller.PlaceMoves({0, 0, 1, 1, 2, 2, 3});
-    EXPECT_EQ(controller.Picture().banner_colour, theme::kGood);
+    EXPECT_EQ(controller.Picture().banner_color, theme::kGood);
 
     controller.PlaceMoves({2, 0, 2, 0, 0, 1, 0, 0, 4, 0, 4, 1, 1, 2, 1, 1, 5, 1, 5, 2, 2,
                            3, 2, 3, 3, 4, 3, 3, 6, 3, 6, 4, 4, 5, 4, 5, 5, 6, 5, 6, 6, 6});
-    EXPECT_EQ(controller.Picture().banner_colour, theme::kInk);
+    EXPECT_EQ(controller.Picture().banner_color, theme::kInk);
     EXPECT_TRUE(controller.Picture().winning.empty());
     EXPECT_EQ(controller.winner(), kEmpty);
 }
@@ -840,7 +840,7 @@ TEST(TwoPlayers, AlternateWhoStartsAndUseTheirNames)
     EXPECT_EQ(controller.StatusText(), "Ann wins!");
     controller.NewGame();
     ASSERT_TRUE(RunUntil(controller, [&] { return controller.phase() != Phase::kEmptying; }));
-    // Taking turns: Yellow (named by colour) starts the second game.
+    // Taking turns: Yellow (named by color) starts the second game.
     EXPECT_FALSE(controller.settings().does_person_start);
     EXPECT_EQ(controller.mover(), kMax);
     EXPECT_EQ(controller.StatusText(), "Yellow to move");

@@ -1,9 +1,9 @@
 ; The Windows installer of a staged release (packaging/stage.py windows), compiled by packaging/windows/make_installer.ps1
 ; with Inno Setup 6:
 ;   ISCC /DKnect4Version=<MAJOR.MINOR.BUILD> /DStageDir=<dist> /DOutputDir=<out> packaging\windows\knect4.iss
-; The game, its licence and the third-party notices, a Start-menu entry and an uninstaller. A per-user install by
+; The game, its license and the third-party notices, a Start-menu entry and an uninstaller. A per-user install by
 ; default (no administrator asked, under the user's Programs folder: Reckless Technology\Knect 4 there); the dialog
-; offers a machine-wide one, under Program Files\Reckless Technology\Knect 4, beside the organisation's other products.
+; offers a machine-wide one, under Program Files\Reckless Technology\Knect 4, beside the organization's other products.
 ; The uninstaller takes away what the installer put there and nothing else: the person's settings in their own folder
 ; (reckless-technology\knect4 under %APPDATA%) are theirs, and the other products' folders under Reckless Technology,
 ; and the Start menu's Reckless Technology group they share, keep everything of theirs.

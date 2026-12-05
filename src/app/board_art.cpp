@@ -22,77 +22,77 @@ constexpr Color kBlack{0xff000000u}; ///< Shadow, at an alpha.
 constexpr Color kWhite{0xffffffffu}; ///< Light, at an alpha.
 
 /**
- * @param centre A circle's centre.
+ * @param center A circle's center.
  * @param radius Its radius.
  * @return The square it fills.
  */
-RectF Circle(PointF centre, float radius) noexcept
+RectF Circle(PointF center, float radius) noexcept
 {
-    return RectF{centre.x - radius, centre.y - radius, 2.0f * radius, 2.0f * radius};
+    return RectF{center.x - radius, center.y - radius, 2.0f * radius, 2.0f * radius};
 }
 
 /**
  * A linear blend from `from` to `to`, with stops between.
  * @param from Where it starts.
- * @param from_colour Its colour there.
+ * @param from_color Its color there.
  * @param to Where it ends.
- * @param to_colour Its colour there.
+ * @param to_color Its color there.
  * @param stops The stops between, as proportions of the way.
  * @return The gradient.
  */
-Gradient Linear(PointF from, Color from_colour, PointF to, Color to_colour,
+Gradient Linear(PointF from, Color from_color, PointF to, Color to_color,
                 std::vector<std::pair<float, Color>> stops = {})
 {
-    return Gradient{from_colour, from, to_colour, to, false, std::move(stops)};
+    return Gradient{from_color, from, to_color, to, false, std::move(stops)};
 }
 
 /**
- * A radial blend from `centre` out to `radius`.
- * @param centre Its centre.
- * @param centre_colour Its colour there.
+ * A radial blend from `center` out to `radius`.
+ * @param center Its center.
+ * @param center_color Its color there.
  * @param radius How far it reaches.
- * @param rim_colour Its colour there and beyond.
+ * @param rim_color Its color there and beyond.
  * @param stops The stops between.
  * @return The gradient.
  */
-Gradient Radial(PointF centre, Color centre_colour, float radius, Color rim_colour,
+Gradient Radial(PointF center, Color center_color, float radius, Color rim_color,
                 std::vector<std::pair<float, Color>> stops = {})
 {
-    return Gradient{centre_colour, centre, rim_colour, PointF{centre.x + radius, centre.y}, true, std::move(stops)};
+    return Gradient{center_color, center, rim_color, PointF{center.x + radius, center.y}, true, std::move(stops)};
 }
 
 /**
  * A ring lit as an edge is: `lit` toward the upper left, `unlit` toward the lower right.
  * @param c The canvas.
- * @param centre Its centre.
+ * @param center Its center.
  * @param radius The ring's middle.
  * @param thickness Its width.
- * @param lit Its colour where the light falls.
- * @param unlit Its colour opposite.
+ * @param lit Its color where the light falls.
+ * @param unlit Its color opposite.
  */
-void LitRing(reckless::gfx::Canvas &c, PointF centre, float radius, float thickness, Color lit, Color unlit)
+void LitRing(reckless::gfx::Canvas &c, PointF center, float radius, float thickness, Color lit, Color unlit)
 {
-    c.SetGradient(Linear({centre.x - radius * 0.7f, centre.y - radius * 0.7f}, lit,
-                         {centre.x + radius * 0.7f, centre.y + radius * 0.7f}, unlit));
-    c.DrawEllipse(Circle(centre, radius), thickness);
+    c.SetGradient(Linear({center.x - radius * 0.7f, center.y - radius * 0.7f}, lit,
+                         {center.x + radius * 0.7f, center.y + radius * 0.7f}, unlit));
+    c.DrawEllipse(Circle(center, radius), thickness);
 }
 
 /**
  * A puck's mark, pressed into its face: dark, with the light along its lower edge.
  * @param c The canvas.
- * @param centre The puck's centre.
+ * @param center The puck's center.
  * @param radius Its radius.
- * @param colours Its colours and mark.
+ * @param colors Its colors and mark.
  */
-void DrawMark(reckless::gfx::Canvas &c, PointF centre, float radius, const theme::PuckColours &colours)
+void DrawMark(reckless::gfx::Canvas &c, PointF center, float radius, const theme::PuckColors &colors)
 {
     Path mark;
-    if (colours.mark == theme::Mark::kCross)
+    if (colors.mark == theme::Mark::kCross)
     {
         const float arm = 0.36f * radius;
         const float bar = 0.11f * radius;
-        mark.AddRect(RectF{centre.x - arm, centre.y - bar, 2.0f * arm, 2.0f * bar});
-        mark.AddRect(RectF{centre.x - bar, centre.y - arm, 2.0f * bar, 2.0f * arm});
+        mark.AddRect(RectF{center.x - arm, center.y - bar, 2.0f * arm, 2.0f * bar});
+        mark.AddRect(RectF{center.x - bar, center.y - arm, 2.0f * bar, 2.0f * arm});
     }
     else
     {
@@ -102,8 +102,8 @@ void DrawMark(reckless::gfx::Canvas &c, PointF centre, float radius, const theme
         {
             const float angle = static_cast<float>(-std::numbers::pi / 2.0 + point * std::numbers::pi / 5.0);
             const float reach = point % 2 == 0 ? outer : inner;
-            const float x     = centre.x + reach * std::cos(angle);
-            const float y     = centre.y + reach * std::sin(angle);
+            const float x     = center.x + reach * std::cos(angle);
+            const float y     = center.y + reach * std::sin(angle);
             if (point == 0)
             {
                 mark.MoveTo(x, y);
@@ -115,9 +115,9 @@ void DrawMark(reckless::gfx::Canvas &c, PointF centre, float radius, const theme
         }
         mark.Close();
     }
-    c.SetColor(colours.light.WithAlpha(0.6f));
+    c.SetColor(colors.light.WithAlpha(0.6f));
     c.FillPath(mark, reckless::gfx::Affine::Translation(0.6f, 1.0f));
-    c.SetColor(colours.shade.WithAlpha(0.9f));
+    c.SetColor(colors.shade.WithAlpha(0.9f));
     c.FillPath(mark);
 }
 
@@ -133,49 +133,49 @@ int Layout::ColumnAt(float x) const noexcept
     return std::clamp(column, 0, columns_ - 1);
 }
 
-void DrawPuck(reckless::gfx::Canvas &c, PointF centre, float radius, const theme::PuckColours &colours, bool has_mark)
+void DrawPuck(reckless::gfx::Canvas &c, PointF center, float radius, const theme::PuckColors &colors, bool has_mark)
 {
     const float r = radius;
     // The body: a disc lit from the upper left.
-    c.SetGradient(Radial({centre.x - 0.35f * r, centre.y - 0.4f * r}, colours.light, 1.35f * r, colours.shade,
-                         {{0.45f, colours.body}}));
-    c.FillEllipse(Circle(centre, r));
+    c.SetGradient(Radial({center.x - 0.35f * r, center.y - 0.4f * r}, colors.light, 1.35f * r, colors.shade,
+                         {{0.45f, colors.body}}));
+    c.FillEllipse(Circle(center, r));
     // The raised rim catches the light at the upper left and falls into shade at the lower right.
-    LitRing(c, centre, 0.88f * r, 0.17f * r, colours.light, colours.shade);
+    LitRing(c, center, 0.88f * r, 0.17f * r, colors.light, colors.shade);
     // The face inside it is set down a step: its edge in shade where the rim's is lit.
-    c.SetColor(colours.body.Darker(0.06f));
-    c.FillEllipse(Circle(centre, 0.785f * r));
-    LitRing(c, centre, 0.775f * r, 0.05f * r, colours.shade.WithAlpha(0.8f), colours.light.WithAlpha(0.7f));
+    c.SetColor(colors.body.Darker(0.06f));
+    c.FillEllipse(Circle(center, 0.785f * r));
+    LitRing(c, center, 0.775f * r, 0.05f * r, colors.shade.WithAlpha(0.8f), colors.light.WithAlpha(0.7f));
     // Two grooves pressed into the face, each a dark line with the light along its lower lip.
     for (const float groove : {0.56f, 0.34f})
     {
-        c.SetColor(colours.shade.WithAlpha(0.55f));
-        c.DrawEllipse(Circle(centre, groove * r), 1.4f);
-        c.SetColor(colours.light.WithAlpha(0.35f));
-        c.DrawEllipse(Circle({centre.x + 0.4f, centre.y + 0.9f}, groove * r), 0.9f);
+        c.SetColor(colors.shade.WithAlpha(0.55f));
+        c.DrawEllipse(Circle(center, groove * r), 1.4f);
+        c.SetColor(colors.light.WithAlpha(0.35f));
+        c.DrawEllipse(Circle({center.x + 0.4f, center.y + 0.9f}, groove * r), 0.9f);
     }
     if (has_mark)
     {
-        DrawMark(c, centre, r, colours);
+        DrawMark(c, center, r, colors);
     }
     // A gloss on the plastic, and the edge.
-    const PointF gloss{centre.x - 0.38f * r, centre.y - 0.45f * r};
+    const PointF gloss{center.x - 0.38f * r, center.y - 0.45f * r};
     c.SetGradient(Radial(gloss, kWhite.WithAlpha(0.45f), 0.5f * r, kWhite.WithAlpha(0.0f)));
     c.FillEllipse(Circle(gloss, 0.5f * r));
-    c.SetColor(colours.shade.WithAlpha(0.7f));
-    c.DrawEllipse(Circle(centre, r - 0.5f), 1.0f);
+    c.SetColor(colors.shade.WithAlpha(0.7f));
+    c.DrawEllipse(Circle(center, r - 0.5f), 1.0f);
 }
 
 void DrawTableShadow(reckless::gfx::Canvas &c, const Layout &layout)
 {
     const reckless::gfx::ScopedState state(c);
     const float                      width = layout.DesignWidth();
-    const PointF                     centre{width / 2.0f, layout.FrameBottom() + 50.0f};
+    const PointF                     center{width / 2.0f, layout.FrameBottom() + 50.0f};
     // A circle's soft shadow squashed flat: an ellipse as wide as the stand.
-    c.AddTransform(reckless::gfx::Affine::Scale(1.0f, 34.0f / width, centre.x, centre.y));
+    c.AddTransform(reckless::gfx::Affine::Scale(1.0f, 34.0f / width, center.x, center.y));
     c.SetGradient(
-        Radial(centre, kBlack.WithAlpha(0.5f), width / 2.0f, kBlack.WithAlpha(0.0f), {{0.6f, kBlack.WithAlpha(0.3f)}}));
-    c.FillEllipse(Circle(centre, width / 2.0f));
+        Radial(center, kBlack.WithAlpha(0.5f), width / 2.0f, kBlack.WithAlpha(0.0f), {{0.6f, kBlack.WithAlpha(0.3f)}}));
+    c.FillEllipse(Circle(center, width / 2.0f));
 }
 
 void DrawFrame(reckless::gfx::Canvas &c, const Layout &layout, float slide)
@@ -211,23 +211,23 @@ void DrawFrame(reckless::gfx::Canvas &c, const Layout &layout, float slide)
     {
         for (int row = 0; row != layout.rows(); ++row)
         {
-            const PointF centre{layout.ColumnX(static_cast<float>(column)), layout.RowY(static_cast<float>(row))};
+            const PointF center{layout.ColumnX(static_cast<float>(column)), layout.RowY(static_cast<float>(row))};
             {
                 const reckless::gfx::ScopedState state(c);
                 Path                             hole;
-                hole.AddEllipse(Circle(centre, kHoleRadius));
+                hole.AddEllipse(Circle(center, kHoleRadius));
                 c.ClipToPath(hole);
                 Path shadow;
-                shadow.AddEllipse(Circle(centre, kHoleRadius));
-                shadow.AddEllipse(Circle({centre.x + 2.5f, centre.y + 8.0f}, kHoleRadius));
+                shadow.AddEllipse(Circle(center, kHoleRadius));
+                shadow.AddEllipse(Circle({center.x + 2.5f, center.y + 8.0f}, kHoleRadius));
                 shadow.SetFillRule(Path::FillRule::kEvenOdd);
                 c.SetColor(kBlack.WithAlpha(0.34f));
                 c.FillPath(shadow);
             }
-            c.SetGradient(Linear({centre.x, centre.y - kHoleRadius}, kBlack.WithAlpha(0.6f),
-                                 {centre.x, centre.y + kHoleRadius}, kWhite.WithAlpha(0.45f),
+            c.SetGradient(Linear({center.x, center.y - kHoleRadius}, kBlack.WithAlpha(0.6f),
+                                 {center.x, center.y + kHoleRadius}, kWhite.WithAlpha(0.45f),
                                  {{0.5f, theme::kBoardMid.WithAlpha(0.6f)}}));
-            c.DrawEllipse(Circle(centre, kHoleRadius - 1.6f), 3.6f);
+            c.DrawEllipse(Circle(center, kHoleRadius - 1.6f), 3.6f);
         }
     }
 
@@ -309,10 +309,10 @@ void DrawStand(reckless::gfx::Canvas &c, const Layout &layout)
     }
 }
 
-void DrawSlotRing(reckless::gfx::Canvas &c, PointF centre, Color colour, float thickness)
+void DrawSlotRing(reckless::gfx::Canvas &c, PointF center, Color color, float thickness)
 {
-    c.SetColor(colour);
-    c.DrawEllipse(Circle(centre, kHoleRadius - thickness / 2.0f), thickness);
+    c.SetColor(color);
+    c.DrawEllipse(Circle(center, kHoleRadius - thickness / 2.0f), thickness);
 }
 
 void DrawKeyboardMarker(reckless::gfx::Canvas &c, const Layout &layout, int column)

@@ -49,7 +49,7 @@ MenuState MenuStateOf(const Controller &controller, const WindowSizeMenu &window
 
 reckless::app::MenuBar BuildMenuBar(const MenuState &state)
 {
-    // Between two people the level and the colour choice have nothing to set, and who starts is named by colour.
+    // Between two people the level and the color choice have nothing to set, and who starts is named by color.
     const Settings &settings = state.settings;
     const bool      is_two   = settings.is_two_player;
 

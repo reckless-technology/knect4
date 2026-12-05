@@ -1,6 +1,6 @@
 #pragma once
 /// @file about_view.h Help > About Knect 4: a card over the window with the game's name, version and copyright, its
-/// licence (GPLv3 or later) and the notices of the third-party parts the program carries, read from the files it
+/// license (GPLv3 or later) and the notices of the third-party parts the program carries, read from the files it
 /// embeds.
 
 #include "Button.h"
@@ -15,7 +15,7 @@ namespace knect4::app
 {
 
 /**
- * The About card over a dimmed window: the name, the version, the copyright, and the licence and the third-party
+ * The About card over a dimmed window: the name, the version, the copyright, and the license and the third-party
  * notices in a scrolling text. A click outside the card, Escape, or "Close" closes it (`on_close`).
  */
 class AboutView final : public reckless::view::View
@@ -26,10 +26,10 @@ class AboutView final : public reckless::view::View
 
     /**
      * @param version The program's version.
-     * @param licence The licence's text; the embedded `licence.txt` where empty.
+     * @param license The license's text; the embedded `license.txt` where empty.
      * @param notices The third-party notices; the embedded `third_party_notices.txt` where empty.
      */
-    AboutView(std::string version, std::string licence = {}, std::string notices = {});
+    AboutView(std::string version, std::string license = {}, std::string notices = {});
 
     std::function<void()> on_close; ///< The card closed.
 
@@ -50,7 +50,7 @@ class AboutView final : public reckless::view::View
     void Close();
 
     std::string                               version_; ///< The version.
-    std::unique_ptr<reckless::view::TextView> text_;    ///< The licence and the notices.
+    std::unique_ptr<reckless::view::TextView> text_;    ///< The license and the notices.
     std::unique_ptr<reckless::view::Button>   close_;   ///< "Close".
 };
 

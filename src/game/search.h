@@ -21,7 +21,7 @@ namespace knect4
 enum class Strength
 {
     kEasy,    ///< Two plies: takes a four it is offered, usually stops one, and otherwise plays loosely.
-    kMedium,  ///< Up to six plies on a judgement of threats, now and then content with a lesser move.
+    kMedium,  ///< Up to six plies on a judgment of threats, now and then content with a lesser move.
     kHard,    ///< Up to twelve plies in the time allowed: sees most endgames through to their end.
     kPerfect, ///< The exact solution wherever it can be found in time; else the deepest search the time allows.
 };
@@ -30,17 +30,17 @@ enum class Strength
 struct MoveValue
 {
     int  column{0};       ///< The column.
-    int  score{0};        ///< Exact: the game's score in kWinScale units; else a judgement.
-    bool is_exact{false}; ///< Whether the score is the game's outcome rather than a judgement.
+    int  score{0};        ///< Exact: the game's score in kWinScale units; else a judgment.
+    bool is_exact{false}; ///< Whether the score is the game's outcome rather than a judgment.
 };
 
-inline constexpr int kWinScale = 1000; ///< An exact score's unit, against a judgement's.
+inline constexpr int kWinScale = 1000; ///< An exact score's unit, against a judgment's.
 
 /**
  * The computer's play on positions of type `P` (a BasicPosition). Scores are from the side to move's view. An exact
  * score s > 0 is a win in which the winner has s - 1 stones still in hand when it makes four, so a sooner win scores
  * higher; s < 0 a loss, the latest scoring nearest 0; 0 a draw. A judged score lies strictly between -kWinScale and
- * kWinScale, so any exact win, in kWinScale units, outranks any judgement.
+ * kWinScale, so any exact win, in kWinScale units, outranks any judgment.
  *
  * One search runs at a time. The solver's table (about 40 MB) is kept between searches. Each search reads `stop` and
  * its own deadline as it goes and, stopped, answers with the best it has found.
@@ -71,7 +71,7 @@ template <typename P> class Search
         switch (strength)
         {
         case Strength::kEasy: {
-            // Two plies with no judgement - it takes a four and stops one, and is otherwise aimless - and one move in
+            // Two plies with no judgment - it takes a four and stops one, and is otherwise aimless - and one move in
             // three it does not look past its own: it misses a threat it should have stopped.
             std::vector<MoveValue> values = Values(position, Strength::kEasy, allowed(1.0), stop);
             if (std::uniform_int_distribution<int>(0, 2)(random_) == 0)
@@ -98,7 +98,7 @@ template <typename P> class Search
      * Every possible move's value, searched at `strength`'s depth or exactly, within `seconds`.
      * @param position A position whose game is not over.
      * @param strength How deep to look: kPerfect solves.
-     * @param seconds The time allowed; a search not done by then gives its deepest finished judgement.
+     * @param seconds The time allowed; a search not done by then gives its deepest finished judgment.
      * @param stop Read as it searches; may be null.
      * @return Each column with room and its value, in column order.
      */
@@ -136,7 +136,7 @@ template <typename P> class Search
             }
             catch (const Abandoned &)
             {
-                // Not solved in time: the deepest judgement that finishes in half as long again.
+                // Not solved in time: the deepest judgment that finishes in half as long again.
                 deadline_ = After(seconds / 2.0);
                 for (MoveValue &value : values)
                 {
@@ -210,7 +210,7 @@ template <typename P> class Search
 
     /**
      * The judged score of `position` from the side to move's view: its threats against the other side's, the threats
-     * on the rows that tend to win for each side, and the centre.
+     * on the rows that tend to win for each side, and the center.
      * @param position A position.
      * @return The score, strictly between -kWinScale and kWinScale.
      */
@@ -225,9 +225,9 @@ template <typename P> class Search
         int        score      = 40 * (CountBits(mine) - CountBits(theirs));
         score += 25 * (CountBits(mine & my_rows) - CountBits(theirs & their_rows));
         // The middle column, or the two of an even board, takes part in the most lines.
-        const Bits centre = P::ColumnMask(P::kWidth / 2) | P::ColumnMask((P::kWidth - 1) / 2);
+        const Bits center = P::ColumnMask(P::kWidth / 2) | P::ColumnMask((P::kWidth - 1) / 2);
         score +=
-            6 * (CountBits(position.current() & centre) - CountBits((position.current() ^ position.mask()) & centre));
+            6 * (CountBits(position.current() & center) - CountBits((position.current() ^ position.mask()) & center));
         return std::clamp(score, -(kWinScale - 1), kWinScale - 1);
     }
 
@@ -284,8 +284,8 @@ template <typename P> class Search
         int                          size_{0};   ///< How many.
     };
 
-    /** The columns from the centre out: the order moves are tried in before their threats sort them. */
-    static constexpr std::array<int, P::kWidth> kCentreFirst = [] {
+    /** The columns from the center out: the order moves are tried in before their threats sort them. */
+    static constexpr std::array<int, P::kWidth> kCenterFirst = [] {
         std::array<int, P::kWidth> order{};
         for (int index = 0; index != P::kWidth; ++index)
         {
@@ -328,7 +328,7 @@ template <typename P> class Search
     }
 
     /**
-     * The moves of `next` in the order to try them: by the threats each makes, ties from the centre out.
+     * The moves of `next` in the order to try them: by the threats each makes, ties from the center out.
      * @param position The position.
      * @param next The moves.
      * @return The sorter, best last.
@@ -338,7 +338,7 @@ template <typename P> class Search
         MoveSorter moves;
         for (int index = P::kWidth; index-- != 0;)
         {
-            const Bits move = next & P::ColumnMask(kCentreFirst[static_cast<std::size_t>(index)]);
+            const Bits move = next & P::ColumnMask(kCenterFirst[static_cast<std::size_t>(index)]);
             if (Any(move))
             {
                 moves.Add(move, position.MoveScore(move));
@@ -394,7 +394,7 @@ template <typename P> class Search
 
     /**
      * The exact solver's search with a window, Pascal Pons's design: only moves that do not lose at once, the table's
-     * upper bounds, moves tried by the threats they make, the centre first.
+     * upper bounds, moves tried by the threats they make, the center first.
      * @param position The position; the side to move cannot win at once.
      * @param alpha The window's lower edge, in moves.
      * @param beta Its upper edge.

@@ -2,10 +2,10 @@
 # .app, a Linux binary - the render tool, and the library both are made from, which the window's suite links.
 
 # The files the binary carries (the toolkit's reckless_module_assets): the series' serif, the company mark, the app's
-# icon at 256 pixels for the window's title bar on Linux, and the game's licence and its third-party notices
+# icon at 256 pixels for the window's title bar on Linux, and the game's license and its third-party notices
 # (tools/third_party_notices.py), so the program can show them.
 reckless_module_assets(knect4_assets "icon_256.png=${PROJECT_SOURCE_DIR}/assets/icon/icon_256.png"
-    "licence.txt=${PROJECT_SOURCE_DIR}/LICENSE" "third_party_notices.txt=${PROJECT_SOURCE_DIR}/THIRD-PARTY-NOTICES.txt")
+    "license.txt=${PROJECT_SOURCE_DIR}/LICENSE" "third_party_notices.txt=${PROJECT_SOURCE_DIR}/THIRD-PARTY-NOTICES.txt")
 
 add_library(knect4_gui STATIC
     about_view.cpp

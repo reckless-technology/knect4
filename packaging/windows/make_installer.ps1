@@ -6,7 +6,7 @@
 #
 # ISCC is RECKLESS_ISCC, else the copy this script fetched into the tool cache, else Program Files' Inno Setup 6; with
 # -Fetch, Inno Setup 6.7.3 is fetched from its GitHub release, held to its hash and installed for the current user under
-# the tool cache (RUNNER_TOOL_CACHE, else LOCALAPPDATA\reckless-tools) - the pin and the way of the organisation's other
+# the tool cache (RUNNER_TOOL_CACHE, else LOCALAPPDATA\reckless-tools) - the pin and the way of the organization's other
 # installers. With -SignWithESigner the installer and its uninstaller are signed through Inno Setup's SignTool by the
 # toolkit's tools\esigner-sign.ps1 (SSL.com eSigner, its credentials in the environment: ESIGNER_USERNAME,
 # ESIGNER_PASSWORD, ESIGNER_TOTP_SECRET, RECKLESS_CODESIGNTOOL), whose own words, which ISCC's /Qp hides, are printed on

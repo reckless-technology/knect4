@@ -15,19 +15,19 @@ A C++20 program with its window drawn in Skia on reckless-toolkit, in the Reckle
   The computer's puck sways above the board while it thinks, then glides to its column and drops. A new game lets the
   last one's pucks out: the slider in the frame's foot opens and they fall out column by column with a clatter.
 - The panel beside the board sets who you play against (the computer or a friend), the level (Easy, Medium, Hard,
-  Perfect), your colour (red or yellow; the computer takes the other), who starts the next game, the board's size
+  Perfect), your color (red or yellow; the computer takes the other), who starts the next game, the board's size
   (6 x 5, 7 x 6, 8 x 7, 9 x 7 or the supersize 16 x 8), the sound and the pucks' marks, and keeps the score. "New game"
   starts again, "Undo" takes back your last move and the computer's answer, and "Hint" shows, after a moment's search,
   the column the engine would play. When a game ends the winning line glows and "Play again" appears over the board.
 - The Game menu has the same choices (Ctrl+N a new game, Ctrl+Z undo, Ctrl+H a hint, Ctrl+1 to Ctrl+4 the levels,
   Ctrl+Shift+2 a game against a friend, Ctrl+M the sound); the Board menu the sizes; the View menu the marks and the
-  window's size (50 % to 150 %, Ctrl+= and Ctrl+- a size up or down); Help, the About card with the licence and the
+  window's size (50 % to 150 %, Ctrl+= and Ctrl+- a size up or down); Help, the About card with the license and the
   third-party notices.
-- Against a friend, two people share the board and the mouse: Red and Yellow take turns, the held puck in the colour of
-  whoever is to move, and the panel names them - by the names typed into its Players section, or by colour. "First
+- Against a friend, two people share the board and the mouse: Red and Yellow take turns, the held puck in the color of
+  whoever is to move, and the panel names them - by the names typed into its Players section, or by color. "First
   move" chooses Red or Yellow, and "Take turns" passes the first move to the other each new game. Changing the opponent
   starts a new game, and games between two people keep a score of their own.
-- Marked pucks carry a cross (red) or a star (yellow) on their faces, for anyone who cannot tell the colours apart.
+- Marked pucks carry a cross (red) or a star (yellow) on their faces, for anyone who cannot tell the colors apart.
 - Everything chosen, and both scores, are kept between launches in `reckless-technology/knect4/settings.json` in the
   user's settings folder (`%APPDATA%` on Windows, `~/Library/Application Support` on macOS, `~/.config` on Linux).
 
@@ -40,19 +40,19 @@ A C++20 program with its window drawn in Skia on reckless-toolkit, in the Reckle
   the board fits (6 x 5, 7 x 6, 8 x 7) or several (`WideBits`: two for 9 x 7, three for 16 x 8). A move is an addition;
   the slots that would make four are found by shifts (`ComputeWinningPositions`).
 - `Search` plays on a position: an exact solver after Pascal Pons's design - only moves that do not lose at once, a
-  table of upper bounds, moves tried by the threats they make with the centre first, and narrowing null windows - and
-  a depth-limited search judged by threats, the rows that favour each side and the centre. Every win scores by how soon
+  table of upper bounds, moves tried by the threats they make with the center first, and narrowing null windows - and
+  a depth-limited search judged by threats, the rows that favor each side and the center. Every win scores by how soon
   it comes, so the computer takes a quick win and puts off a loss. Equal moves are chosen between at random, so games
   vary.
-  - Easy looks two plies ahead with no judgement, and one move in three looks no further than its own: it takes a four it
+  - Easy looks two plies ahead with no judgment, and one move in three looks no further than its own: it takes a four it
     is offered, often stops one, and is otherwise aimless - easy to beat.
-  - Medium searches up to six plies on the judgement, content now and then with a move a threat's worth below the best.
+  - Medium searches up to six plies on the judgment, content now and then with a move a threat's worth below the best.
   - Hard deepens to twelve plies in two seconds.
   - Perfect solves the position exactly in four seconds where it can - on the standard board from about the eighth
-    stone - and otherwise plays the deepest judgement the time allows. On the standard board it opens from a book
+    stone - and otherwise plays the deepest judgment the time allows. On the standard board it opens from a book
     (`src/game/opening_book_data.inc`) that `tools/make_book.cpp` works out with the solver: the best column in every
     position the computer can meet in its first moves while it plays the book's, mirror images folded together, the
-    empty board's centre written in from the game's published solution (Allis 1988, Allen 1988). With the book it never
+    empty board's center written in from the game's published solution (Allis 1988, Allen 1988). With the book it never
     loses a game it could have saved. The larger boards are too large to solve, so Perfect plays them by search.
 - `Engine` puts the five sizes' searches behind one interface the window uses; the hint is Perfect's choice for the side
   to move.
@@ -160,19 +160,19 @@ builds as 0.0.0, with a warning.
 - Windows: `packaging/windows/make_installer.ps1` compiles `knect4.iss` with Inno Setup 6.7.3 (fetched and held to its
   hash with `-Fetch`) into `knect4-<version>-win64-setup.exe`. It installs for the current user by default, under the
   user's Programs folder in `Reckless Technology\Knect 4`, or, at the dialog's choice, for every user under
-  `Program Files\Reckless Technology\Knect 4`, beside the organisation's other products, with a Start-menu entry in the
+  `Program Files\Reckless Technology\Knect 4`, beside the organization's other products, with a Start-menu entry in the
   shared `Reckless Technology` group. Its uninstaller takes away what it installed and nothing else.
   `test_installer.ps1` installs a test build of it under a folder of its own, checks every file, launches the installed
   game for its launch check, installs it again over itself and uninstalls it, with two sibling products' folders beside
   it left as they were.
 - macOS: `packaging/macos/make_installer.sh` makes `knect4-<version>-macos.pkg`, for macOS 13.3 and later on either kind
-  of Mac: `Knect4.app` and `Uninstall Knect 4.app` in `/Applications/Reckless Technology`, the licence and the notices
+  of Mac: `Knect4.app` and `Uninstall Knect 4.app` in `/Applications/Reckless Technology`, the license and the notices
   in `/Library/Documentation/Knect 4`. The uninstaller asks, then removes those (each bundle only when its identifier is
   the game's) and the package's receipts, removes the shared folder only when it is empty, and removes the person's
   settings only if asked. `test_installer.sh` holds the package to the stage and runs the uninstaller's script on a
   stand-in for `/` beside another product's app. `sign.sh` signs the staged app for a release.
 - Linux: `packaging/linux/make_deb.sh` makes the Debian package `knect4-<version>-linux-amd64.deb` - the game at
-  `/opt/reckless-technology/bin/knect4`, a menu entry, the icon, the licence, the notices and a copyright file under
+  `/opt/reckless-technology/bin/knect4`, a menu entry, the icon, the license, the notices and a copyright file under
   `/usr/share/doc/knect4` - its Depends read off the binary; `test_deb.sh` holds it to the stage.
   `make_tarball.sh` makes the portable `knect4-<version>-linux-x64.tar.xz`, the stage in one folder, and holds it to the
   stage.
@@ -208,20 +208,20 @@ Windows installer, the macOS package, the Debian package and the tarball - onto 
 there. The release stays a private draft: nothing in the workflow publishes it, makes its tag or copies it elsewhere. A
 draft of the same version from an earlier run is replaced; a published one stops the run.
 
-Signing uses the organisation's secrets where the repository has them, and is left out with a warning where it has not:
+Signing uses the organization's secrets where the repository has them, and is left out with a warning where it has not:
 on Windows the installer and its uninstaller are signed through SSL.com's eSigner (the toolkit's
 `tools/esigner-sign.ps1`, when `ESIGNER_USERNAME` is set); on macOS the app is signed with the Developer ID Application
-identity and the hardened runtime, the package with the Developer ID Installer identity, then notarised and stapled (the
+identity and the hardened runtime, the package with the Developer ID Installer identity, then notarized and stapled (the
 toolkit's `tools/sign-mac.sh`, when `MACOS_DEVELOPER_ID_APPLICATION_P12` is set).
 
-## Licence
+## License
 
 Knect 4's own code is under the GNU General Public License version 3 or later (`LICENSE`), copyright 2014-2026
 Jonny Reckless, who holds every line of it and so licenses it as he chooses. Its window builds on reckless-toolkit,
 which is Jonny's too: the game core - its rules, search and the drop's feel - builds and tests with
 `-DKNECT4_GUI=OFF`, which leaves the toolkit out. The third-party parts the
 executable contains (Skia with libpng, zlib and, on Linux, FreeType; Noto Serif) are listed with
-their licences in `THIRD-PARTY-NOTICES.txt`, which every package installs and the executable carries.
+their licenses in `THIRD-PARTY-NOTICES.txt`, which every package installs and the executable carries.
 
 ## History
 

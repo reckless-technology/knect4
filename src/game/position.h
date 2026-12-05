@@ -255,7 +255,7 @@ template <int Width, int Height, typename Bits> class BasicPosition
      */
     static bool HasFour(Bits stones) noexcept
     {
-        // Across, up and the two diagonals: each a shift between neighbouring slots in its direction.
+        // Across, up and the two diagonals: each a shift between neighboring slots in its direction.
         for (const int shift : {Height + 1, 1, Height, Height + 2})
         {
             const Bits pairs = stones & (stones >> shift);

@@ -1,6 +1,6 @@
 #pragma once
 /// @file settings_file.h The person's choices and the scores kept between launches: `reckless-technology/knect4/
-/// settings.json` in the user's settings folder, a JSON object of the opponent, the level, the colour, who starts and
+/// settings.json` in the user's settings folder, a JSON object of the opponent, the level, the color, who starts and
 /// whether that alternates, the sound, the marks, the board's size, the players' names, the window's size and the
 /// scores of both kinds of game.
 
