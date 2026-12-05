@@ -1,6 +1,6 @@
 #pragma once
 /// @file about_view.h Help > About Knect 4: a card over the window with the game's name, version and copyright, its
-/// license (GPLv3 or later) and the notices of the third-party parts the program carries, read from the files it
+/// license (GPLv3 only) and the notices of the third-party parts the program carries, read from the files it
 /// embeds.
 
 #include "Button.h"

@@ -216,7 +216,7 @@ toolkit's `tools/sign-mac.sh`, when `MACOS_DEVELOPER_ID_APPLICATION_P12` is set)
 
 ## License
 
-Knect 4's own code is under the GNU General Public License version 3 or later (`LICENSE`), copyright 2014-2026
+Knect 4's own code is under the GNU General Public License, version 3 only (`LICENSE`), copyright 2014-2026
 Jonny Reckless, who holds every line of it and so licenses it as he chooses. Its window builds on reckless-toolkit,
 which is Jonny's too: the game core - its rules, search and the drop's feel - builds and tests with
 `-DKNECT4_GUI=OFF`, which leaves the toolkit out. The third-party parts the
