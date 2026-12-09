@@ -9,7 +9,7 @@ repository, the game's own code Jonny Reckless's and under the GNU General Publi
 
 ## Working practice
 
-The core rules (naming, formatting with clang-format 22.1.8, commit identity, issues and branches, pushing) are loaded
+The core rules (naming, formatting with clang-format 23.1.5, commit identity, issues and branches, pushing) are loaded
 from `~/.claude/CLAUDE.md` and are not repeated here. Skills that apply: `reckless-working-practice`, `reckless-app`
 (its CI jobs, packaging and update check), `reckless-releases`.
 
