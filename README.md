@@ -141,7 +141,7 @@ The `release-universal` preset builds one binary for Apple silicon and Intel; ev
 - `python3 tools/third_party_notices.py build/release` writes `THIRD-PARTY-NOTICES.txt` from the build tree's fetches and
   the toolkit's pins (any Python 3, nothing installed); the CTest `notices` runs it with `--check` and fails when the
   committed file is not what it writes. Run it when the toolkit moves, and read the diff.
-- C++ is formatted with clang-format 22.1.8 (`.clang-format`), which the pre-commit hook and CI check. In a fresh clone:
+- C++ is formatted with clang-format 23.1.5 (`.clang-format`), which the pre-commit hook and CI check. In a fresh clone:
   `git config core.hooksPath .githooks`.
 
 ### The version

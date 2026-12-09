@@ -6,7 +6,7 @@ name: build
 # universal (every suite, both slices and the floor of 13.3 held; the installer package, unsigned, kept), each package
 # held to its stage as release.yml holds a release's; the game's line coverage held to 95 % (gcc on Linux); every suite
 # again under AddressSanitizer and UndefinedBehaviorSanitizer, and under ThreadSanitizer; and the C++ held to
-# clang-format 22.1.8. The repository is public, so every job runs on GitHub's hosted images (ubuntu-24.04,
+# clang-format 23.1.5. The repository is public, so every job runs on GitHub's hosted images (ubuntu-24.04,
 # windows-2025, macos-15), a fresh machine each job (.github/actions/cpp provides the toolchain). The window is built
 # on the toolkit, whose files are a git subtree in this repository (external/reckless-toolkit), so a checkout has
 # them and no job fetches anything of its own. Every checkout
@@ -315,12 +315,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - name: clang-format 22.1.8
+      - name: clang-format 23.1.5
         run: |
-          venv="$RUNNER_TOOL_CACHE/clang-format-22.1.8"
+          venv="$RUNNER_TOOL_CACHE/clang-format-23.1.5"
           if [ ! -x "$venv/bin/clang-format" ]; then
             python3 -m venv "$venv"
-            "$venv/bin/pip" install --quiet 'clang-format==22.1.8'
+            "$venv/bin/pip" install --quiet 'clang-format==23.1.5'
           fi
           "$venv/bin/clang-format" --version
           files=$(git ls-files -- 'src/*.h' 'src/*.cpp' 'tests/*.h' 'tests/*.cpp')
