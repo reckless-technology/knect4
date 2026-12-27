@@ -22,7 +22,7 @@ namespace reckless::audio
     The list is assembled by hand in DeviceBackends.cpp, under the same `#if`s that compile each back end, and
     deliberately not by self-registration. A registrar in a translation unit nothing else references is stripped by
     the linker when the toolkit is built as a static library, which is how every product adds it - the back end would
-    simply vanish, and only on an optimised build. Explicit assembly also fixes the order, which decides which back
+    simply vanish, and only on an optimized build. Explicit assembly also fixes the order, which decides which back
     end wins a name two of them offer, and puts the whole set in one readable place.
 
     The list's order decides which back end serves a name two of them offer: the first. The order a Standalone offers
@@ -58,7 +58,7 @@ struct MidiBackend
         @return  the text */
     std::string (*Library)();
 
-    /** The machine's MIDI inputs on the platform's API.
+    /** The machine's MIDI inputs and outputs on the platform's API.
         @param client_name  the name its ports carry, a Standalone's plugin name
         @return             the system, owned by the caller */
     std::unique_ptr<MidiSystem> (*Make)(const std::string &client_name);
@@ -80,8 +80,8 @@ std::string DefaultAudioApi();
     @return      the system, owned by the caller; nullptr for a name this machine cannot open */
 std::unique_ptr<AudioSystem> MakeAudioSystem(const std::string &name);
 
-/** The machine's MIDI inputs on the platform's MIDI API, each port it opens named after `client_name` (a Standalone's
-    plugin name), each message stamped on the clock audio callbacks are stamped with.
+/** The machine's MIDI inputs and outputs on the platform's MIDI API, each port it opens named after `client_name` (a
+    Standalone's plugin name), each message stamped on the clock audio callbacks are stamped with.
     @param client_name  the name its ports carry, a Standalone's plugin name
     @return             the system, owned by the caller */
 std::unique_ptr<MidiSystem> MakeMidiSystem(const std::string &client_name);

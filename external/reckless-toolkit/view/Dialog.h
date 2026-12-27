@@ -22,19 +22,19 @@ namespace reckless::view
     affirmative button answers with the text (or with an empty string for a question with no text); Escape, the other
     button or a press on the veil answers with nothing. The answer runs once, after the event that gave it
     (Host::CallSoon), with the dialog already hidden and the keyboard given up; it stays in the tree until its owner
-    destroys it, which the answer is the place for. Its look - the card's colours, the font and the buttons' painter -
+    destroys it, which the answer is the place for. Its look - the card's colors, the font and the buttons' painter -
     is the panel's.
 */
 class Dialog final : public View
 {
   public:
-    /** The dialog's look: the card's colours, the font, the sizes and the buttons' painter. */
+    /** The dialog's look: the card's colors, the font, the sizes and the buttons' painter. */
     struct Style
     {
         gfx::Color       veil{gfx::Color::FromArgb(140, 0, 0, 0)};   ///< the translucent fill over the whole panel
         gfx::Color       card{gfx::Color::FromRgb(36, 34, 30)};      ///< the card's fill
         gfx::Color       outline{gfx::Color::FromRgb(200, 160, 60)}; ///< the card's outline
-        gfx::Color       text{gfx::Color::FromRgb(240, 230, 200)};   ///< the question's colour
+        gfx::Color       text{gfx::Color::FromRgb(240, 230, 200)};   ///< the question's color
         gfx::Font        font{15.0f};                                ///< the question's font
         int              width{320};                                 ///< the card's width at most, in design pixels
         int              padding{16};                                ///< the card's margin, in design pixels
@@ -75,6 +75,7 @@ class Dialog final : public View
             field_.on_cancel               = [this] { Reply(false); };
             AddChild(field_);
         }
+        SetFocusScope(true); // Tab and Shift+Tab go round the field and the buttons, and no further
         no_.SetVisible(!no_.text().empty());
         AddChild(no_);
         AddChild(yes_);
@@ -152,11 +153,16 @@ class Dialog final : public View
         return !asks_text_; // a question with no text keeps the keyboard itself, for Return and Escape
     }
 
-    /** Return answers with the text, Escape with nothing; no other key passes the dialog.
+    /** Return answers with the text, Escape with nothing; Tab is the focus scope's, which moves the keyboard between
+        the field and the buttons; no other key passes the dialog.
         @param key  the key pressed
-        @return     always true: the dialog is modal */
+        @return     true for every key but Tab: the dialog is modal */
     bool KeyPressed(const KeyEvent &key) override
     {
+        if (key.key == Key::kTab)
+        {
+            return false;
+        }
         if (key.key == Key::kReturn)
         {
             Reply(true);
@@ -168,6 +174,25 @@ class Dialog final : public View
             return true;
         }
         return true; // modal: no key passes it
+    }
+
+    /** Return and Escape with the keyboard on a control of the card that did not use them - the field or a button
+        that Tab brought it to - answer as they do with it on the card.
+        @param key  the key pressed
+        @return     true for Return and Escape */
+    bool ScopeKeyPressed(const KeyEvent &key) override
+    {
+        if (key.key == Key::kReturn)
+        {
+            Reply(true);
+            return true;
+        }
+        if (key.key == Key::kEscape)
+        {
+            Reply(false);
+            return true;
+        }
+        return false;
     }
 
     /** @return  the line of text as typed, or an empty string for a question with no text */
@@ -183,7 +208,7 @@ class Dialog final : public View
     }
 
   private:
-    /** @return  the card's rectangle, in the dialog's local coordinates: centred, as tall as its contents need */
+    /** @return  the card's rectangle, in the dialog's local coordinates: centered, as tall as its contents need */
     gfx::RectI Card() const
     {
         const int height = style_.padding * 3 + static_cast<int>(style_.font.height * 2.2f) + style_.button_height +

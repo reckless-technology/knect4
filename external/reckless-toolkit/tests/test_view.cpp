@@ -97,7 +97,7 @@ class RecordingCanvas final : public Canvas
 
     void SetColor(Color c) override
     {
-        colour_ = c;
+        color_ = c;
     }
 
     void SetGradient(const reckless::gfx::Gradient &) override
@@ -150,8 +150,12 @@ class RecordingCanvas final : public Canvas
     {
     }
 
+    /** The outlines drawn, by the color in force when each was drawn: what the focus mark is read from. */
+    std::vector<Color> outline_colors;
+
     void DrawRoundedRect(RectF, float, float) override
     {
+        outline_colors.push_back(color_);
     }
 
     void FillEllipse(RectF) override
@@ -188,7 +192,7 @@ class RecordingCanvas final : public Canvas
 
     void DrawFittedText(std::string_view text, RectI area, reckless::gfx::Justify, int lines, float) override
     {
-        texts.push_back({std::string(text), area, lines, colour_});
+        texts.push_back({std::string(text), area, lines, color_});
     }
 
     float TextWidth(const reckless::gfx::Font &, std::string_view text) const override
@@ -236,7 +240,7 @@ class RecordingCanvas final : public Canvas
     State               state_;
     std::vector<State>  stack_;
     reckless::gfx::Font font_;
-    Color               colour_;
+    Color               color_;
 };
 
 /** A view that fills itself and logs what reaches it. */
@@ -516,6 +520,50 @@ TEST(View, APressGivesTheKeyboardToTheFirstViewThatWantsItAndKeysGoThere)
     EXPECT_FALSE(s.host.keyboard);
     EXPECT_EQ(s.right.log.back(), "blur");
     EXPECT_FALSE(s.router.Key({view::Key::kEscape, 0, {}})) << "with no view holding it, a key is not taken";
+}
+
+TEST(View, AKeyCaptureTakesEveryKeyWithAStrokeBeforeTheViewAndEndsWhenCleared)
+{
+    Scene s;
+    s.right.GrabKeyboardFocus();
+    ASSERT_EQ(s.router.focused(), &s.right);
+    view::KeyEvent space{view::Key::kCharacter, U' ', {}};
+    space.stroke = view::Shortcut::Plain(view::ShortcutKey::kSpace);
+    view::KeyEvent typed{view::Key::kCharacter, U'!', {true, false, false, false}};
+    typed.stroke = view::Shortcut::Plain(U'1', true);
+
+    std::vector<view::KeyEvent> taken;
+    EXPECT_FALSE(s.router.IsCapturingKeys());
+    s.router.SetKeyCapture([&](const view::KeyEvent &key) {
+        taken.push_back(key);
+        return true;
+    });
+    EXPECT_TRUE(s.router.IsCapturingKeys());
+    const std::size_t before = s.right.log.size();
+    EXPECT_TRUE(s.router.Key(space));
+    EXPECT_TRUE(s.router.Key(typed));
+    ASSERT_EQ(taken.size(), 2u);
+    EXPECT_EQ(taken[1].stroke.character, U'1') << "the unshifted key, whatever it typed";
+    EXPECT_TRUE(taken[1].stroke.shift);
+    EXPECT_EQ(s.right.log.size(), before) << "the view heard neither";
+
+    // A key that names no key (a modifier alone) is not the capture's; and a taker that declines lets the key on.
+    EXPECT_TRUE(s.router.Key({view::Key::kCharacter, U'x', {}})) << "no stroke: to the view as always";
+    EXPECT_EQ(taken.size(), 2u);
+    s.router.SetKeyCapture([](const view::KeyEvent &) { return false; });
+    EXPECT_TRUE(s.router.Key(space)) << "declined, so the view has it";
+
+    // The taker may end the capture as it runs: the first stroke is the answer.
+    int told = 0;
+    s.router.SetKeyCapture([&](const view::KeyEvent &) {
+        ++told;
+        s.router.SetKeyCapture({});
+        return true;
+    });
+    EXPECT_TRUE(s.router.Key(space));
+    EXPECT_TRUE(s.router.Key(space)) << "the view again";
+    EXPECT_EQ(told, 1);
+    EXPECT_FALSE(s.router.IsCapturingKeys());
 }
 
 TEST(View, AViewCanTakeTheKeyboardItself)
@@ -801,7 +849,7 @@ TEST(View, AHostWithNoFolderDialogAnswersNoneAndOneWithASingleDialogAnswersItsOn
     EXPECT_EQ(host.asked, (std::vector<std::string>{"Open", "Several", "Several"})) << "the folder asked nothing";
     EXPECT_EQ(heard, (std::vector<std::vector<std::string>>{{"/a/b.wav"}, {"/a/b.wav"}, {}, {}}));
 
-    // A view in no host's tree is cancelled at once, whichever dialog it asks for.
+    // A view in no host's tree is canceled at once, whichever dialog it asks for.
     view::View lone;
     int        cancels = 0;
     lone.ChooseFiles(request, [&cancels](const std::vector<std::string> &paths) { cancels += paths.empty() ? 1 : 0; });
@@ -990,6 +1038,9 @@ class PopupHost : public view::Host
     PointI                              origin;
     std::vector<FakePopup *>           *opened{nullptr};
     std::vector<std::function<void()>> *queue{nullptr};
+    /** The calls CallAfter was given, each with the wait asked for, which a test runs when it says the time has come.
+     */
+    std::vector<std::pair<int, std::function<void()>>> *timers{nullptr};
 
     void Invalidate(RectI) override
     {
@@ -1002,18 +1053,28 @@ class PopupHost : public view::Host
     {
         queue->push_back(std::move(call));
     }
+
+    void CallAfter(int milliseconds, std::function<void()> call) override
+    {
+        if (timers != nullptr)
+        {
+            timers->emplace_back(milliseconds, std::move(call));
+        }
+    }
 };
 
 class FakePopup final : public view::Popup, public PopupHost
 {
   public:
     FakePopup(view::View &content, PointI screen, std::function<void(PointI)> outside,
-              std::vector<FakePopup *> &opened_list, std::vector<std::function<void()>> &calls)
+              std::vector<FakePopup *> &opened_list, std::vector<std::function<void()>> &calls,
+              std::vector<std::pair<int, std::function<void()>>> *waiting)
         : PopupHost(screen), pressed_outside(std::move(outside)), content_(content), list_(opened_list),
           router(content, this)
     {
         opened = &opened_list;
         queue  = &calls;
+        timers = waiting;
         content.SetHost(this);
         list_.push_back(this);
     }
@@ -1053,7 +1114,7 @@ std::unique_ptr<view::Popup> PopupHost::OpenPopup(view::View &content, PointI at
                                                   std::function<void(PointI)> pressed_outside, bool)
 {
     return std::make_unique<FakePopup>(content, PointI{origin.x + at.x, origin.y + at.y}, std::move(pressed_outside),
-                                       *opened, *queue);
+                                       *opened, *queue, timers);
 }
 
 /** A press outside every popup, as the window layer reports it to each open popup. */
@@ -1099,18 +1160,20 @@ void WindowGoes(std::vector<FakePopup *> &opened)
 
 struct MenuScene
 {
-    std::vector<FakePopup *>           opened;
-    std::vector<std::function<void()>> queue;
-    PopupHost                          window{{100, 100}};
-    Probe                              root{"root"};
-    std::unique_ptr<view::MenuSession> session;
-    std::vector<int>                   chosen;
-    bool                               keeps_session{false}; ///< an owner that does not drop the menu as it hears
+    std::vector<FakePopup *>                           opened;
+    std::vector<std::function<void()>>                 queue;
+    std::vector<std::pair<int, std::function<void()>>> timers; ///< the calls waiting on a time, as CallAfter was given
+    PopupHost                                          window{{100, 100}};
+    Probe                                              root{"root"};
+    std::unique_ptr<view::MenuSession>                 session;
+    std::vector<int>                                   chosen;
+    bool keeps_session{false}; ///< an owner that does not drop the menu as it hears
 
     MenuScene()
     {
         window.opened = &opened;
         window.queue  = &queue;
+        window.timers = &timers;
         root.SetBounds({200, 100});
         root.SetHost(&window);
     }
@@ -1155,6 +1218,16 @@ view::MenuItem Submenu(std::string text, std::vector<view::MenuItem> items)
     view::MenuItem item;
     item.text    = std::move(text);
     item.submenu = std::move(items);
+    return item;
+}
+
+/** A note that would be chosen if it were taken for an item: enabled, with an id, so only is_note keeps it quiet. */
+view::MenuItem Note(std::string text)
+{
+    view::MenuItem item;
+    item.text    = std::move(text);
+    item.id      = 7;
+    item.is_note = true;
     return item;
 }
 
@@ -1209,6 +1282,49 @@ TEST(Menu, ADisabledItemOrARuleIsNotChosen)
     Drain(s.queue);
     EXPECT_TRUE(s.chosen.empty());
     EXPECT_NE(s.session, nullptr);
+}
+
+TEST(Menu, ARowListedInOrderByAConsumerStillMeansWhatItDid)
+{
+    // A consumer lists a row's members positionally; a member added later goes after `tooltip`, so this keeps meaning
+    // what it did and is not a note.
+    const view::MenuItem item{"Rename...", 3, true, false, false, {}, {}, "Give it a new name."};
+    EXPECT_EQ(item.tooltip, "Give it a new name.");
+    EXPECT_EQ(item.id, 3);
+    EXPECT_FALSE(item.is_note);
+}
+
+TEST(Menu, ANoteKeepsATextRowsHeightAndIsNeitherLitNorChosenByThePointer)
+{
+    MenuScene s;
+    s.Open({Item("Rational", 1), Note("Drawn by the CPU"), Item("Triode", 2)});
+    const view::MenuStyle style;
+    EXPECT_EQ(s.session->menu().height(), 3 * style.row_height + 2 * style.border_width) << "a note is a text row";
+    view::MouseRouter &menu = s.opened[0]->router;
+    const RectI        row  = s.session->menu().RowBounds(1);
+    const PointF       at{static_cast<float>(row.x() + 5), static_cast<float>(row.y() + row.height() / 2)};
+    menu.Move({at.x, static_cast<float>(s.session->menu().RowBounds(0).y() + 5)}, {});
+    ASSERT_EQ(s.session->menu().hovered_row(), 0);
+    menu.Move(at, {});
+    EXPECT_EQ(s.session->menu().hovered_row(), -1) << "the pointer on a note lights nothing";
+    menu.Down(at, 1, false, {});
+    menu.Up(at, {});
+    Drain(s.queue);
+    EXPECT_TRUE(s.chosen.empty()) << "a press and release on a note chooses nothing, though it has an id";
+    EXPECT_NE(s.session, nullptr) << "and the menu stays open";
+}
+
+TEST(Menu, ANoteAboveASubmenuClosesTheOneBeforeIt)
+{
+    MenuScene s;
+    s.Open({Submenu("Presets", {Item("Warm", 11)}), Note("Information")});
+    const RectI first = s.session->menu().RowBounds(0);
+    s.opened[0]->router.Move({static_cast<float>(first.x() + 5), static_cast<float>(first.y() + 5)}, {});
+    ASSERT_EQ(s.opened.size(), 2u);
+    const RectI note = s.session->menu().RowBounds(1);
+    s.opened[0]->router.Move({static_cast<float>(note.x() + 5), static_cast<float>(note.y() + 5)}, {});
+    EXPECT_EQ(s.session->menu().hovered_row(), -1);
+    EXPECT_EQ(s.opened.size(), 1u) << "moving onto a note leaves the row before it, as a rule does";
 }
 
 TEST(Menu, APressOutsideDismissesItWithNoChoice)
@@ -1632,7 +1748,7 @@ TEST(TextField, EscapeCancelsAndLosingTheKeyboardCommits)
     EXPECT_EQ(cancels, 1);
     EXPECT_EQ(field.text(), "9") << "the owner, not the field, decides what a cancel restores";
     s.router.Focus(nullptr);
-    EXPECT_TRUE(committed.empty()) << "a cancelled edit commits nothing on the way out";
+    EXPECT_TRUE(committed.empty()) << "a canceled edit commits nothing on the way out";
 
     field.GrabKeyboardFocus();
     s.router.Key({view::Key::kCharacter, U'5', {}});
@@ -2035,7 +2151,7 @@ struct KnobScene
 TEST(Knob, ItsDialAndBoxFallWhereTheJuceSlidersDo)
 {
     KnobScene k;
-    EXPECT_EQ(k.knob.BoxBounds(), (RectI{29, 105, 62, 17})) << "centred at the foot, the series' box";
+    EXPECT_EQ(k.knob.BoxBounds(), (RectI{29, 105, 62, 17})) << "centered at the foot, the series' box";
     EXPECT_EQ(k.knob.DialArea(), (RectI{0, 0, 120, 105}));
     EXPECT_EQ(k.knob.value_box().bounds(), k.knob.BoxBounds());
     EXPECT_EQ(k.knob.value_box().text(), "50 %") << "the parameter's text with the suffix";
@@ -2683,7 +2799,7 @@ TEST(LocalControl, ARefreshWithinARoundingLeavesTheValueWhereItIs)
     EXPECT_EQ(moves.size(), 1u) << "and neither refresh tells anyone";
 }
 
-TEST(LocalControl, AGeometricDialHasTheGeometricMeanAtItsCentre)
+TEST(LocalControl, AGeometricDialHasTheGeometricMeanAtItsCenter)
 {
     std::vector<double> moves;
     auto                size = view::LocalControl::Geometric(
@@ -2724,4 +2840,381 @@ TEST(LocalControl, ChoicesAreAPlatesIndexAndAChoiceMovesOnce)
     plate.Refresh();
     EXPECT_EQ(plate.legend().text(), "ROOM");
     EXPECT_EQ(moves.size(), 1u);
+}
+
+// ---- A menu item's tip (view/Menu.h) ---------------------------------------------------------------------------
+
+namespace
+{
+/** The pointer at the middle of row `row` of the menu, which `scene` has open. */
+PointF MiddleOfRow(MenuScene &scene, std::size_t row)
+{
+    const RectI bounds = scene.session->menu().RowBounds(row);
+    return {static_cast<float>(bounds.x() + 5), static_cast<float>(bounds.y() + bounds.height() / 2)};
+}
+
+/** The time having come for every call the host is waiting on, as the window's loop would run them. */
+void TimeComes(MenuScene &scene)
+{
+    auto due = std::move(scene.timers);
+    scene.timers.clear();
+    for (auto &[wait, call] : due)
+    {
+        call();
+    }
+}
+
+std::vector<view::MenuItem> ItemsWithTips()
+{
+    view::MenuItem first = Item("Rational", 1);
+    first.tooltip        = "The classic soft clip";
+    view::MenuItem plain = Item("Triode", 2);
+    view::MenuItem third = Item("Off", 3, false);
+    third.tooltip        = "Passes the signal untouched";
+    return {first, plain, third};
+}
+} // namespace
+
+TEST(MenuTooltip, AnItemWithATipShowsItAfterTheDelayBesideTheMenuAndNotOverIt)
+{
+    MenuScene s;
+    s.Open(ItemsWithTips());
+    view::MouseRouter &menu = s.opened[0]->router;
+    menu.Move(MiddleOfRow(s, 0), {});
+    ASSERT_EQ(s.timers.size(), 1u) << "asked for once the pointer is on the item";
+    EXPECT_EQ(s.timers[0].first, view::MenuStyle{}.tooltip_delay_ms) << "the usual delay";
+    EXPECT_FALSE(s.session->menu().is_tip_showing()) << "not before it";
+    EXPECT_EQ(s.opened.size(), 1u);
+    TimeComes(s);
+    ASSERT_TRUE(s.session->menu().is_tip_showing());
+    ASSERT_EQ(s.opened.size(), 2u) << "the tip is a popup of its own";
+    EXPECT_EQ(s.session->menu().tip().text(), "The classic soft clip") << "drawn by the toolkit's tooltip view";
+    const FakePopup &tip = *s.opened[1];
+    const RectI      menu_screen{s.opened[0]->origin.x, s.opened[0]->origin.y, s.session->menu().width(),
+                                 s.session->menu().height()};
+    const RectI      tip_screen{tip.origin.x, tip.origin.y, s.session->menu().tip().width(),
+                                s.session->menu().tip().height()};
+    EXPECT_GE(tip_screen.x(), menu_screen.right()) << "to the right of the menu";
+    EXPECT_TRUE(tip_screen.Intersection(menu_screen).IsEmpty()) << "never over it";
+    EXPECT_EQ(tip.origin.y, menu_screen.y() + s.session->menu().RowBounds(0).y()) << "level with the item";
+}
+
+TEST(MenuTooltip, ItGoesWhenThePointerMovesToAnotherItemAndANewOneWaitsItsOwnDelay)
+{
+    MenuScene s;
+    s.Open(ItemsWithTips());
+    view::MouseRouter &menu = s.opened[0]->router;
+    menu.Move(MiddleOfRow(s, 0), {});
+    TimeComes(s);
+    ASSERT_TRUE(s.session->menu().is_tip_showing());
+    menu.Move(MiddleOfRow(s, 1), {});
+    EXPECT_FALSE(s.session->menu().is_tip_showing()) << "an item with none: the tip went at once";
+    EXPECT_EQ(s.opened.size(), 1u);
+    EXPECT_TRUE(s.timers.empty()) << "and nothing is asked for an item with no tip";
+    menu.Move(MiddleOfRow(s, 2), {});
+    TimeComes(s);
+    EXPECT_EQ(s.session->menu().tip().text(), "Passes the signal untouched") << "a disabled item's tip shows too";
+}
+
+TEST(MenuTooltip, ATimeThatComesAfterThePointerLeftShowsNothing)
+{
+    MenuScene s;
+    s.Open(ItemsWithTips());
+    view::MouseRouter &menu = s.opened[0]->router;
+    menu.Move(MiddleOfRow(s, 0), {});
+    menu.Move(MiddleOfRow(s, 1), {}); // away before the delay ran out
+    TimeComes(s);
+    EXPECT_FALSE(s.session->menu().is_tip_showing());
+    menu.Move(MiddleOfRow(s, 0), {});
+    menu.Move({-5.0f, -5.0f}, {}); // out of the menu altogether
+    TimeComes(s);
+    EXPECT_FALSE(s.session->menu().is_tip_showing());
+    EXPECT_EQ(s.opened.size(), 1u);
+}
+
+TEST(MenuTooltip, ATimeAskedForByAnEarlierItemDoesNotShowTheNextItemsTipBeforeItsOwnDelay)
+{
+    MenuScene s;
+    s.Open(ItemsWithTips());
+    view::MouseRouter &menu = s.opened[0]->router;
+    menu.Move(MiddleOfRow(s, 0), {});
+    ASSERT_EQ(s.timers.size(), 1u);
+    const auto earlier = s.timers[0].second;
+    menu.Move(MiddleOfRow(s, 2), {}); // another item with a tip, its own delay running
+    ASSERT_EQ(s.timers.size(), 2u);
+    earlier(); // the first item's time comes
+    EXPECT_FALSE(s.session->menu().is_tip_showing()) << "not the pointer's rest on this item";
+    s.timers[1].second();
+    EXPECT_TRUE(s.session->menu().is_tip_showing());
+}
+
+TEST(MenuTooltip, ATimeThatComesAfterTheMenuIsGoneRunsNothing)
+{
+    MenuScene s;
+    s.Open(ItemsWithTips());
+    s.opened[0]->router.Move(MiddleOfRow(s, 0), {});
+    ASSERT_EQ(s.timers.size(), 1u);
+    s.session.reset();
+    EXPECT_NO_THROW(TimeComes(s)) << "the menu it was for has gone: the call finds that out";
+    EXPECT_TRUE(s.opened.empty());
+}
+
+TEST(MenuTooltip, ARowThatOpensASubmenuHasItsTipBelowTheMenuWhereTheSubmenuIsNotOpening)
+{
+    MenuScene      s;
+    view::MenuItem more = Submenu("More", {Item("One", 1)});
+    more.tooltip        = "Further choices";
+    s.Open({Item("First", 5), more});
+    s.opened[0]->router.Move(MiddleOfRow(s, 1), {});
+    const std::size_t popups_with_submenu = s.opened.size();
+    EXPECT_EQ(popups_with_submenu, 2u) << "the submenu opened beside the row";
+    TimeComes(s);
+    ASSERT_TRUE(s.session->menu().is_tip_showing());
+    const FakePopup &tip = *s.opened.back();
+    EXPECT_GE(tip.origin.y, s.opened[0]->origin.y + s.session->menu().height()) << "under the menu, clear of both";
+}
+
+TEST(MenuTooltip, AnItemWithNoTipIsAsItAlwaysWas)
+{
+    MenuScene s;
+    s.Open(ThreeItems());
+    s.opened[0]->router.Move(MiddleOfRow(s, 0), {});
+    EXPECT_TRUE(s.timers.empty());
+    EXPECT_FALSE(s.session->menu().is_tip_showing());
+    EXPECT_EQ(s.opened.size(), 1u);
+}
+
+// ---- Tab and Shift+Tab between a card's controls (View::SetFocusScope) -------------------------------------
+
+namespace
+{
+/** A card with a text field and three buttons - the second dimmed - and one button outside it, in a panel. */
+struct CardScene
+{
+    RecordingHost     host;
+    view::MouseRouter router{root, &host};
+    Probe             root{"root"};
+    Probe             card{"card"};
+    view::TextField   field{view::TextField::Style{}};
+    int               clicks[4]{0, 0, 0, 0};
+    view::Button      first{"FIRST", PlainPlate(), [this] { ++clicks[0]; }};
+    view::Button      second{"SECOND", PlainPlate(), [this] { ++clicks[1]; }};
+    view::Button      third{"THIRD", PlainPlate(), [this] { ++clicks[2]; }};
+    view::Button      outside{"OUTSIDE", PlainPlate(), [this] { ++clicks[3]; }};
+
+    static view::Button::Painter PlainPlate()
+    {
+        return [](Canvas &, RectI, std::string_view, view::Button::Look) {};
+    }
+
+    CardScene()
+    {
+        root.SetBounds({400, 300});
+        root.SetHost(&host);
+        card.SetBounds({10, 10, 300, 200});
+        card.SetFocusScope(true);
+        root.AddChild(card);
+        root.AddChild(outside);
+        card.AddChild(field);
+        card.AddChild(first);
+        card.AddChild(second);
+        card.AddChild(third);
+        second.SetDimmed(true);
+        for (view::View *v : std::initializer_list<view::View *>{&field, &first, &second, &third, &outside})
+        {
+            v->SetBounds({0, 0, 50, 20});
+        }
+    }
+
+    ~CardScene()
+    {
+        root.SetHost(nullptr);
+    }
+
+    bool Tab(bool shift = false)
+    {
+        view::Modifiers modifiers;
+        modifiers.shift = shift;
+        return router.Key({view::Key::kTab, 0, modifiers});
+    }
+};
+} // namespace
+
+TEST(FocusScope, TabMovesTheKeyboardInTheOrderOfTheViewsSkippingADisabledOneAndWraps)
+{
+    CardScene s;
+    EXPECT_EQ(s.router.focused(), nullptr);
+    EXPECT_TRUE(s.Tab());
+    EXPECT_EQ(s.router.focused(), &s.field) << "from none, the first";
+    EXPECT_TRUE(s.Tab());
+    EXPECT_EQ(s.router.focused(), &s.first);
+    EXPECT_TRUE(s.Tab());
+    EXPECT_EQ(s.router.focused(), &s.third) << "the dimmed button is skipped";
+    EXPECT_TRUE(s.Tab());
+    EXPECT_EQ(s.router.focused(), &s.field) << "wrapped, and never to the button outside the card";
+}
+
+TEST(FocusScope, ShiftTabGoesTheOtherWayAndWrapsTheOtherWay)
+{
+    CardScene s;
+    EXPECT_TRUE(s.Tab(true));
+    EXPECT_EQ(s.router.focused(), &s.third) << "from none, the last";
+    EXPECT_TRUE(s.Tab(true));
+    EXPECT_EQ(s.router.focused(), &s.first);
+    EXPECT_TRUE(s.Tab(true));
+    EXPECT_EQ(s.router.focused(), &s.field);
+    EXPECT_TRUE(s.Tab(true));
+    EXPECT_EQ(s.router.focused(), &s.third) << "wrapped";
+}
+
+TEST(FocusScope, AHiddenOrDisabledControlIsSkippedToo)
+{
+    CardScene s;
+    s.first.SetVisible(false);
+    s.third.SetEnabled(false);
+    EXPECT_TRUE(s.Tab());
+    EXPECT_EQ(s.router.focused(), &s.field);
+    EXPECT_TRUE(s.Tab());
+    EXPECT_EQ(s.router.focused(), &s.field) << "the field alone: Tab is the card's, and stays on it";
+}
+
+TEST(FocusScope, TheCardCanStateAnOrderOfItsOwn)
+{
+    struct Stated final : Probe
+    {
+        using Probe::Probe;
+        std::vector<view::View *> order;
+
+        std::vector<view::View *> TabOrder() override
+        {
+            return order;
+        }
+    };
+
+    CardScene    s;
+    Stated       stated{"stated"};
+    view::Button a{"A", CardScene::PlainPlate(), nullptr};
+    view::Button b{"B", CardScene::PlainPlate(), nullptr};
+    stated.SetBounds({0, 0, 100, 100});
+    stated.SetFocusScope(true);
+    stated.AddChild(a);
+    stated.AddChild(b);
+    stated.order = {&b, &a};
+    s.root.AddChild(stated); // the topmost scope, in front of the card
+    EXPECT_TRUE(s.Tab());
+    EXPECT_EQ(s.router.focused(), &b);
+    EXPECT_TRUE(s.Tab());
+    EXPECT_EQ(s.router.focused(), &a);
+    EXPECT_TRUE(s.Tab());
+    EXPECT_EQ(s.router.focused(), &b);
+}
+
+TEST(FocusScope, ThereIsNothingForTabToDoWithNoScope)
+{
+    CardScene s;
+    s.card.SetFocusScope(false);
+    EXPECT_FALSE(s.Tab()) << "Tab is the window's host's, as it was before there were scopes";
+    EXPECT_EQ(s.router.focused(), nullptr);
+}
+
+TEST(FocusScope, ControlTabIsNotTheCardsToTake)
+{
+    CardScene       s;
+    view::Modifiers control;
+    control.command = true;
+    control.control = true;
+    EXPECT_FALSE(s.router.Key({view::Key::kTab, 0, control}));
+    EXPECT_EQ(s.router.focused(), nullptr);
+}
+
+TEST(FocusScope, TheButtonWithTheKeyboardShowsAMarkAndOthersDoNot)
+{
+    CardScene  s;
+    const auto marks = [&](view::Button &button) {
+        RecordingCanvas canvas;
+        button.Paint(canvas);
+        return canvas.outline_colors.size();
+    };
+    EXPECT_EQ(marks(s.first), 0u);
+    s.Tab(); // the field
+    s.Tab(); // FIRST
+    ASSERT_EQ(s.router.focused(), &s.first);
+    EXPECT_TRUE(s.first.is_focused());
+    EXPECT_GT(marks(s.first), 0u) << "the mark is the toolkit's, whatever the plate's painter draws";
+    EXPECT_EQ(marks(s.third), 0u);
+    s.Tab();
+    EXPECT_FALSE(s.first.is_focused());
+    EXPECT_EQ(marks(s.first), 0u) << "gone with the keyboard";
+}
+
+TEST(FocusScope, ReturnOrSpaceOnTheButtonWithTheKeyboardClicksIt)
+{
+    CardScene s;
+    s.Tab();
+    s.Tab(); // FIRST
+    EXPECT_TRUE(s.router.Key({view::Key::kReturn, 0, {}}));
+    EXPECT_TRUE(s.router.Key({view::Key::kCharacter, U' ', {}}));
+    EXPECT_EQ(s.clicks[0], 2);
+    s.Tab(true);
+    s.Tab(true); // wraps from the field to THIRD
+    EXPECT_EQ(s.router.focused(), &s.third);
+    EXPECT_EQ(s.clicks[2], 0) << "only the button with the keyboard";
+}
+
+TEST(FocusScope, ADialogsTabGoesFromTheFieldToCancelToSaveAndBackAndEscapeAnswersFromAButton)
+{
+    DialogScene s;
+    s.Ask("Warm");
+    const auto find = [&](std::string_view text) {
+        for (view::View *child : s.dialog->children())
+        {
+            if (auto *button = dynamic_cast<view::Button *>(child); button != nullptr && button->text() == text)
+            {
+                return child;
+            }
+        }
+        return static_cast<view::View *>(nullptr);
+    };
+    view::View *cancel = find("CANCEL");
+    view::View *save   = find("SAVE");
+    ASSERT_NE(cancel, nullptr);
+    ASSERT_NE(save, nullptr);
+    view::View *field = s.router.focused();
+    ASSERT_NE(field, nullptr);
+    EXPECT_TRUE(s.router.Key({view::Key::kTab, 0, {}}));
+    EXPECT_EQ(s.router.focused(), cancel);
+    EXPECT_TRUE(s.router.Key({view::Key::kTab, 0, {}}));
+    EXPECT_EQ(s.router.focused(), save);
+    EXPECT_TRUE(s.router.Key({view::Key::kTab, 0, {}}));
+    EXPECT_EQ(s.router.focused(), field) << "round to the field again";
+    EXPECT_TRUE(s.router.Key({view::Key::kTab, 0, view::Modifiers{true, false, false, false}}));
+    EXPECT_EQ(s.router.focused(), save) << "Shift+Tab, the other way";
+    EXPECT_TRUE(s.router.Key({view::Key::kEscape, 0, {}}));
+    Drain(s.queue);
+    ASSERT_EQ(s.answers.size(), 1u);
+    EXPECT_FALSE(s.answers[0].has_value()) << "Escape from a button answers with nothing, as it does from the field";
+}
+
+TEST(FocusScope, ReturnOnTheDialogsSaveButtonAnswersWithTheTextAsItDoesOnTheField)
+{
+    DialogScene s;
+    s.Ask("Warm");
+    s.router.Key({view::Key::kTab, 0, {}});
+    s.router.Key({view::Key::kTab, 0, {}}); // SAVE
+    s.router.Key({view::Key::kReturn, 0, {}});
+    Drain(s.queue);
+    ASSERT_EQ(s.answers.size(), 1u);
+    EXPECT_EQ(s.answers[0], std::optional<std::string>("Warm"));
+}
+
+TEST(FocusScope, ADialogWithNoTextHasTabTakeItToTheButtons)
+{
+    DialogScene s;
+    s.Ask(std::nullopt);
+    EXPECT_EQ(s.router.focused(), s.dialog.get());
+    EXPECT_TRUE(s.router.Key({view::Key::kTab, 0, {}}));
+    ASSERT_NE(s.router.focused(), s.dialog.get());
+    auto *button = dynamic_cast<view::Button *>(s.router.focused());
+    ASSERT_NE(button, nullptr);
+    EXPECT_EQ(button->text(), "CANCEL") << "the first of the card's controls";
 }

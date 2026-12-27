@@ -60,6 +60,7 @@
 #endif
 
 #include "../../window/linux/X11Clipboard.h" // the child window's too: not on an include path
+#include "linux/KeySymShortcut.h"
 
 namespace reckless::app
 {
@@ -134,79 +135,12 @@ int SayXError(Display *display, XErrorEvent *error)
     return 0;
 }
 
-/** The key a key press names, as the shortcuts match it: its key symbol unshifted (the press's first, with no
-    modifier applied) - letters, digits and the other Latin-1 characters by the character, the function keys and the
-    editing and moving keys by name - and Control as the primary modifier, Shift, and Mod1 as Alt.
+/** The key a key press names, as the shortcuts match it (ShortcutOfKeySym).
     @param key  the key press
     @return     the key pressed; empty for a key that names none (a modifier alone, a key of another script) */
 Shortcut StrokeOf(XKeyEvent &key)
 {
-    Shortcut stroke;
-    stroke.primary      = (key.state & ControlMask) != 0;
-    stroke.shift        = (key.state & ShiftMask) != 0;
-    stroke.alt          = (key.state & Mod1Mask) != 0;
-    const KeySym symbol = XLookupKeysym(&key, 0);
-    if (symbol >= XK_F1 && symbol <= XK_F12)
-    {
-        stroke.key = static_cast<ShortcutKey>(static_cast<int>(ShortcutKey::kF1) + static_cast<int>(symbol - XK_F1));
-        return stroke;
-    }
-    switch (symbol)
-    {
-    case XK_Escape:
-        stroke.key = ShortcutKey::kEscape;
-        return stroke;
-    case XK_Return:
-    case XK_KP_Enter:
-        stroke.key = ShortcutKey::kReturn;
-        return stroke;
-    case XK_Tab:
-    case XK_ISO_Left_Tab:
-        stroke.key = ShortcutKey::kTab;
-        return stroke;
-    case XK_space:
-        stroke.key = ShortcutKey::kSpace;
-        return stroke;
-    case XK_BackSpace:
-        stroke.key = ShortcutKey::kBackspace;
-        return stroke;
-    case XK_Delete:
-        stroke.key = ShortcutKey::kDelete;
-        return stroke;
-    case XK_Left:
-        stroke.key = ShortcutKey::kLeft;
-        return stroke;
-    case XK_Right:
-        stroke.key = ShortcutKey::kRight;
-        return stroke;
-    case XK_Up:
-        stroke.key = ShortcutKey::kUp;
-        return stroke;
-    case XK_Down:
-        stroke.key = ShortcutKey::kDown;
-        return stroke;
-    case XK_Home:
-        stroke.key = ShortcutKey::kHome;
-        return stroke;
-    case XK_End:
-        stroke.key = ShortcutKey::kEnd;
-        return stroke;
-    case XK_Page_Up:
-        stroke.key = ShortcutKey::kPageUp;
-        return stroke;
-    case XK_Page_Down:
-        stroke.key = ShortcutKey::kPageDown;
-        return stroke;
-    default:
-        break;
-    }
-    // Latin-1's printable key symbols are their characters.
-    if ((symbol > XK_space && symbol <= XK_asciitilde) || (symbol >= XK_nobreakspace && symbol <= XK_ydiaeresis))
-    {
-        stroke.key       = ShortcutKey::kCharacter;
-        stroke.character = Shortcut::Lowered(static_cast<char32_t>(symbol));
-    }
-    return stroke;
+    return ShortcutOfKeySym(XLookupKeysym(&key, 0), key.state);
 }
 
 /** Whether `info` lays its pixels out as the child window's raster does: TrueColor, 24 bits, B G R in memory.
@@ -430,7 +364,7 @@ std::vector<Atom> AtomsOf(Display *display, ::Window window, const char *name)
     return atoms;
 }
 
-/** Whether a window is minimised: the state its window manager keeps on it (WM_STATE) is IconicState.
+/** Whether a window is minimized: the state its window manager keeps on it (WM_STATE) is IconicState.
     @param display  the app's connection
     @param window   the top-level window
     @return         true where the window manager has it iconic; false where it is shown or no state is kept */
@@ -491,7 +425,7 @@ class LinuxPlatform;
 class LinuxWindow final : public AppWindow
 {
   public:
-    /** Create the window, place it and map it: where it stood, else centred over its owner, else on the screen, in a
+    /** Create the window, place it and map it: where it stood, else centered over its owner, else on the screen, in a
         visual of the raster's layout. valid() is false where the server refused the window.
         @param platform  the platform whose connection the window is on and whose table holds it; outlives the window
         @param options   the title, the content's design size, the owner and the constraint, as the app asks */
@@ -1201,8 +1135,8 @@ LinuxWindow::LinuxWindow(LinuxPlatform &platform, const WindowOptions &options)
     pixel_width_          = std::max(1, static_cast<int>(std::lround(static_cast<float>(options.width) * scale_)));
     pixel_height_         = std::max(1, static_cast<int>(std::lround(static_cast<float>(options.height) * scale_)));
 
-    // Where it stood, wholly inside the desktop's work area; else centred over its owner and inside the work area;
-    // else centred on the screen.
+    // Where it stood, wholly inside the desktop's work area; else centered over its owner and inside the work area;
+    // else centered on the screen.
     const gfx::RectI area = WorkArea(display_);
     const gfx::RectI areas[1]{area};
     const auto      *owner  = dynamic_cast<const LinuxWindow *>(options.owner);
@@ -1351,7 +1285,7 @@ bool LinuxWindow::SetPosition(int x, int y)
 {
     if (is_full_screen_ || is_full_screen_told_ || IsIconic(display_, window_))
     {
-        return false; // full screen it stands over the screen, and minimised it comes back where it stood
+        return false; // full screen it stands over the screen, and minimized it comes back where it stood
     }
     // The size hints first, the place an asked one (USPosition) and the gravity static, then the move: so the point
     // placed is the client area's top left - what Position reads - however tall the window manager's title bar. The
@@ -1366,7 +1300,7 @@ bool LinuxWindow::SetPosition(int x, int y)
 void LinuxWindow::BringToFront()
 {
     // Mapped again where the window manager had it iconic, and activated the way a pager asks (_NET_ACTIVE_WINDOW),
-    // which restores a minimised or shaded window and fetches one from another desktop; the server's focus asked for
+    // which restores a minimized or shaded window and fetches one from another desktop; the server's focus asked for
     // directly only for a window in view, since asking for it for one out of view is an error.
     XMapRaised(display_, window_);
     XEvent activate{};

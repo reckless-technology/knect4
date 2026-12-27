@@ -41,12 +41,43 @@ AppOptions ParseAppOptions(const std::vector<std::string> &arguments);
 using ChildMaker = std::function<std::unique_ptr<window::ChildWindow>(
     void *parent, view::View &root, int width, int height, float scale, std::unique_ptr<window::RunLoop> loop)>;
 
+/** An app's answer to being asked whether it may end (AppRunHooks::on_end_query). */
+enum class EndAnswer
+{
+    kEnd,    ///< end now
+    kNotYet, ///< go on: the app is asking the person, or finishing something, and ends or declines later
+};
+
 /** What RunApp says of the app and its window: its name and version, and the hooks it calls. */
 struct AppRunHooks
 {
     /** Called once a display frame with the seconds since the last (view::FrameSteps); may be empty. */
     std::function<void(double seconds)> on_frame;
-    /** Called as the loop ends with where the window stood, before it closes; may be empty. */
+    /** Asked, on the main thread, before anything from outside the app's own code ends it: the window's close button,
+        macOS's terminate request (the app menu's Quit, the Dock, a logout) and a termination signal (SIGTERM, SIGINT,
+        SIGHUP on macOS and Linux). `kEnd` ends the app. `kNotYet` keeps the loop running, for as long as the app needs,
+        with a macOS request held unanswered; the app then either
+
+        - **ends itself** with `AppPlatform::Quit`, which always ends the app and is never asked about, or
+        - **declines** with `AppPlatform::DeclineQuitFromOutside`, when the person cancels: a held macOS request is
+          answered no, and a reason Windows shows for holding the session's end is taken away.
+
+        Either may also be called inside the hook, before it returns `kNotYet`, and is then the answer.
+
+        It is asked again at every further request, also while a question is already up: answer `kNotYet` and raise no
+        second one; the one answer settles them all. RunApp keeps no note of a question being up, so an answer that is
+        forgotten never leaves an app that cannot be closed. **An app that answers `kNotYet` to a termination signal
+        stays alive** until it ends itself. An app's own Quit command asks its own question and then calls `Quit`. A
+        smoke run is never asked, nor is an app whose session Windows ends by force (`on_session_end`, or without one
+        `on_end`, runs at once); to hold a session's end on Windows, set `on_session_query`. Empty, as every app was
+        before, ends the app at once. */
+    std::function<EndAnswer()> on_end_query;
+    /** The app's ending: called once with where the window stood, before it closes, whichever way the app ends;
+        may be empty. Mostly as the loop returns; but **a macOS terminate request** (the app menu's Quit, the Dock, a
+        logout) **and a Windows session end with no `on_session_end` call it while the loop is still running**, and the
+        process ends after it with the loop never returning and no code after `RunApp` run: close and save what the
+        app keeps here, never after `RunApp` returns. It runs on the main thread, never inside the app's own call to
+        `Quit` (a card answered yes calls `Quit`, which returns first); nothing is drawn after it. */
     std::function<void(std::optional<std::pair<int, int>> position)> on_end;
     /** Called once the window is open, with it, before the loop runs - the place to hand a product the window it set
         a menu or a dialog's owner by; may be empty. */
@@ -78,10 +109,20 @@ struct AppRunHooks
         callback is never called**, and the product reads its own command line (AppOptions::unknown) as it always did.
         Empty, as every app was before, leaves the program's open-file events unanswered exactly as they were. */
     std::function<void(const std::vector<std::string> &paths)> on_open_files;
+    /** Called when the system ends the session (Windows, a log off or shut down), on the main thread, in place of the
+        quit: the process may end as soon as it returns, so it must finish what the app keeps - close the project,
+        write the settings - synchronously, asking nothing. The loop has not ended; the app's own ending after `RunApp`
+        returns may run too, so the work is safe to repeat. Empty keeps the old behavior, the ordinary quit. */
+    std::function<void()> on_session_end;
+    /** Called when the system asks whether the session may end (Windows, a log off or shut down), on the main thread:
+        returns why the end should wait - the app has begun asking the person, who answers through the platform's `Quit`
+        or `DeclineQuitFromOutside` - or an empty string to let it end. Empty (the hook), as every app was before,
+        lets the session end. If the system ends the session anyway, `on_session_end` runs. */
+    std::function<std::string()> on_session_query;
 };
 
 /** An app on `platform`: its window, titled "<name>  v<version>", opened round `root` at the root's size (held to what
-    fits the display it opens on, never under `minimum`) where it stood last (`position`) or centred, resizable down to
+    fits the display it opens on, never under `minimum`) where it stood last (`position`) or centered, resizable down to
     `minimum`, its views drawn by `make_child`, the event loop run until the window is closed or the app is quit, the
     hooks called. Each argument the options did not understand is reported and ignored. A smoke run prints the name and
     the version, ends once the window has drawn its frames, and fails (3) where it drew none in twenty seconds.
@@ -93,7 +134,7 @@ struct AppRunHooks
     @param version     the app's version, "MAJOR.MINOR.BUILD"
     @param make_child  makes the child window the views are drawn in
     @param hooks       what the app is told: each frame, the window opened, the loop's end
-    @param position    where the window stood last, if known; else it is centred
+    @param position    where the window stood last, if known; else it is centered
     @return            the exit code: the loop's, 1 where no window could be shown, 3 for a smoke run that drew too
                        few frames */
 int RunApp(AppPlatform &platform, view::View &root, gfx::PointI minimum, const AppOptions &options,
