@@ -27,14 +27,14 @@ runs:
       run: |
         set -euo pipefail
         if [ "$(uname -s)" = "Linux" ]; then
-          apt_line="build-essential cmake ninja-build pkg-config python3-venv libfreetype-dev libfontconfig1-dev libx11-dev libasound2-dev xvfb xauth desktop-file-utils"
+          apt_line="build-essential cmake ninja-build pkg-config python3-venv libfreetype-dev libfontconfig1-dev libx11-dev libxext-dev libxpresent-dev libasound2-dev xvfb xauth desktop-file-utils"
           find_missing() {
             missing=""
             for tool in g++ cmake ninja pkg-config python3 xvfb-run xauth objdump dpkg-deb desktop-file-validate; do
               command -v "$tool" > /dev/null || missing="$missing $tool"
             done
             python3 -c 'import venv, ensurepip' 2> /dev/null || missing="$missing python3-venv"
-            for package in freetype2 fontconfig x11 alsa; do pkg-config --exists "$package" 2> /dev/null || missing="$missing $package.pc"; done
+            for package in freetype2 fontconfig x11 xext xpresent alsa; do pkg-config --exists "$package" 2> /dev/null || missing="$missing $package.pc"; done
           }
           find_missing
           if [ -n "$missing" ] && sudo -n true 2> /dev/null; then

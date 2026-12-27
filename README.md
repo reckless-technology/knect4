@@ -97,7 +97,7 @@ entry starts it under the debugger.
 On Debian, Ubuntu or Mint, with gcc:
 
 ```
-sudo apt install build-essential cmake ninja-build pkg-config git libfreetype-dev libfontconfig1-dev libx11-dev libasound2-dev
+sudo apt install build-essential cmake ninja-build pkg-config git libfreetype-dev libfontconfig1-dev libx11-dev libxext-dev libxpresent-dev libasound2-dev
 git clone git@github.com:reckless-technology/knect4.git
 cd knect4
 cmake --preset release
