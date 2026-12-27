@@ -33,8 +33,12 @@
 #include "include/core/SkSurface.h"
 
 #include "ClipboardMac.h"
+#include "DirtyRegion.h"
 #include "GpuPresenterMac.h"
+#include "KeyCodeShortcut.h"
 #include "LocalFileOpening.h"
+#include "RedrawCheck.h"
+#include "RegionPaint.h"
 #include "SkiaCanvas.h"
 #include "Window.h"
 
@@ -396,6 +400,18 @@ NSString *ExtensionOf(const std::string &pattern)
 }
 } // namespace
 
+#ifndef RECKLESS_MAC_CLIPS_TO_RECTS_BEING_DRAWN
+#define RECKLESS_MAC_CLIPS_TO_RECTS_BEING_DRAWN 0
+#endif
+
+/** Whether `drawRect:` of a window that asked for rectangles (ChildWindow::SetRedraw) clips the context to the
+    rectangles AppKit says it is drawing (`getRectsBeingDrawn:count:`) before the raster's image is drawn, rather than
+    to the one rectangle it is handed. **Off.** Measured on a layer-backed view, AppKit merges every rectangle marked
+    in a frame into one before it calls `drawRect:`, and `getRectsBeingDrawn:count:` returns that same one, so the
+    clip gains nothing (docs/window/redraw.md, "macOS"). Built so a measurement can turn it on with one compile
+    definition, RECKLESS_MAC_CLIPS_TO_RECTS_BEING_DRAWN=1, and so the answer is one line to change. */
+constexpr bool kDoesClipToRectsBeingDrawn = RECKLESS_MAC_CLIPS_TO_RECTS_BEING_DRAWN != 0;
+
 /** A view tree drawn in an NSView: the raster, the drawing, the mouse, keys and drops to a router, and the host the
     tree lives in. The child window and every popup are one. */
 class MacSurface : public view::Host
@@ -450,8 +466,33 @@ class MacSurface : public view::Host
             GpuInvalidate(area); // painted on the frame's tick, never through drawRect:
             return;
         }
+        gate_.RequestDraw();
+        if (redraw_ == Redraw::kRectangles)
+        {
+            // The list keeps the request, in the root's coordinates, also while nobody sees the window: it is the
+            // whole that is drawn as it shows (DirtyWholeRaster), so the list is then given up.
+            region_.SetBounds(RootArea());
+            region_.Add(area);
+            if (check_.Every() > 0)
+            {
+                const CGFloat backing =
+                    [[view_ window] backingScaleFactor] > 0 ? [[view_ window] backingScaleFactor] : 2.0;
+                check_.Asked(DevicePixels(area, static_cast<float>(backing) * scale_), counts_);
+            }
+        }
+        if (!gate_.MayDraw())
+        {
+            return; // remembered: AppKit is not asked to draw a window nobody sees, and the whole is drawn as it shows
+        }
         [view_ setNeedsDisplayInRect:NSMakeRect(area.x() * scale_, area.y() * scale_, area.width() * scale_,
                                                 area.height() * scale_)];
+    }
+
+    /** Whether a view's request is cut to what shows of it: while the window keeps a list of rectangles.
+        @return  true while the window keeps a list */
+    bool DoesClipInvalidations() const override
+    {
+        return redraw_ == Redraw::kRectangles;
     }
 
     /** How wide `text` is in `font`, measured by the canvas that draws it.
@@ -478,6 +519,19 @@ class MacSurface : public view::Host
         });
     }
 
+    void CallAfter(int milliseconds, std::function<void()> call) override
+    {
+        auto                      shared = std::make_shared<std::function<void()>>(std::move(call));
+        const std::weak_ptr<char> alive  = lifetime_;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(milliseconds) * NSEC_PER_MSEC),
+                       dispatch_get_main_queue(), ^{
+                         if (!alive.expired())
+                         {
+                             (*shared)();
+                         }
+                       });
+    }
+
     /** The cursor over the surface, set now and kept for the NSView's cursor rects.
         @param cursor  the cursor the view under the pointer asked for */
     void SetCursor(view::Cursor cursor) override
@@ -492,6 +546,13 @@ class MacSurface : public view::Host
     void RequestKeyboardFocus(view::View *view) override
     {
         router_.Focus(view);
+    }
+
+    /** The router takes every key with a stroke first while a capture is set (Host::SetKeyCapture).
+        @param taker  takes each such key first; empty to end */
+    void SetKeyCapture(std::function<bool(const view::KeyEvent &key)> taker) override
+    {
+        router_.SetKeyCapture(std::move(taker));
     }
 
     void KeyboardFocusChanged(bool a_view_has_it) override
@@ -625,7 +686,7 @@ class MacSurface : public view::Host
         return mac::WritePasteboardText([NSPasteboard generalPasteboard], text);
     }
 
-    /** The system open or save dialog, not modal; cancelled if the surface goes while it is up.
+    /** The system open or save dialog, not modal; canceled if the surface goes while it is up.
         @param request  what to ask: open or save, the title, the folder, the file name and the extension patterns
         @param picked   called on the main thread with the chosen path, or an empty string for a cancel; never called
                         once the surface has gone */
@@ -636,7 +697,7 @@ class MacSurface : public view::Host
         });
     }
 
-    /** The system open dialog for several files or a folder, or the save dialog, not modal; cancelled if the surface
+    /** The system open dialog for several files or a folder, or the save dialog, not modal; canceled if the surface
         goes while it is up.
         @param request  what to ask: the title, the folder, the patterns, the file name, and whether it saves, takes
                         several files (an NSOpenPanel's allowsMultipleSelection) or chooses a folder
@@ -730,6 +791,11 @@ class MacSurface : public view::Host
         {
             return; // the Metal layer over the view shows the frame, and the view's own layer is not drawn
         }
+        if (!gate_.MayDraw())
+        {
+            return; // nobody can see it: AppKit's draw is answered with nothing, and the view drawn whole as it shows
+        }
+        gate_.TakeDraw();
         const CGFloat backing = [[view_ window] backingScaleFactor] > 0 ? [[view_ window] backingScaleFactor] : 2.0;
         const NSRect  bounds  = [view_ bounds];
         const int     pw      = static_cast<int>(std::ceil(bounds.size.width * backing));
@@ -738,30 +804,65 @@ class MacSurface : public view::Host
         {
             return;
         }
+        bool is_new_raster = false;
         if (!surface_ || surface_->width() != pw || surface_->height() != ph)
         {
-            surface_ = SkSurfaces::Raster(SkImageInfo::Make(pw, ph, kBGRA_8888_SkColorType, kPremul_SkAlphaType));
+            surface_      = SkSurfaces::Raster(SkImageInfo::Make(pw, ph, kBGRA_8888_SkColorType, kPremul_SkAlphaType));
+            is_new_raster = true;
+            check_.Restart(); // a raster the size changed for is a paint of the window's own
         }
-        SkCanvas *sk = surface_->getCanvas();
-        sk->save();
-        sk->resetMatrix();
+        SkCanvas   *sk    = surface_->getCanvas();
         const float total = static_cast<float>(backing) * scale_;
-        sk->scale(total, total);
-        // Only the dirty part is drawn again: the rest of the raster still holds the last frame.
+        // The part AppKit asks for, in the root's coordinates and rounded out.
         const gfx::RectI clip =
             gfx::RectF{static_cast<float>(dirty.origin.x / scale_), static_cast<float>(dirty.origin.y / scale_),
                        static_cast<float>(dirty.size.width / scale_), static_cast<float>(dirty.size.height / scale_)}
                 .SmallestIntegerContainer();
+        // A window that asked for rectangles paints its list where the list is all that changed; a window that did not
+        // consults no list and paints the rectangle it is handed, as it always did.
+        std::vector<gfx::RectI> listed;
+        if (redraw_ == Redraw::kRectangles)
         {
-            gfx::SkiaCanvas canvas(*sk, 1.0f);
-            canvas.ClipToRect(clip);
-            if (clear_first_)
+            region_.SetBounds(RootArea());
+            std::vector<gfx::RectI> taken = region_.Take(); // cut to the root
+            const gfx::RectI        shown = clip.Intersection(RootArea());
+            if (!is_new_raster && !taken.empty() && !shown.IsEmpty())
             {
-                canvas.FillAll(gfx::Color()); // a popup's corners stay see-through
+                gfx::RectI box;
+                for (const gfx::RectI &rectangle : taken)
+                {
+                    box = box.Union(rectangle);
+                }
+                if (box.Expanded(1).Contains(shown))
+                {
+                    listed = std::move(taken);
+                }
             }
-            view::PaintTree(root_, canvas);
         }
-        sk->restore();
+        std::vector<gfx::RectI> painted;
+        if (!listed.empty())
+        {
+            PaintRectangles(*surface_, root_, total, listed, clear_first_);
+            painted = std::move(listed);
+        }
+        else
+        {
+            sk->save();
+            sk->resetMatrix();
+            sk->scale(total, total);
+            {
+                gfx::SkiaCanvas canvas(*sk, 1.0f);
+                canvas.ClipToRect(clip);
+                if (clear_first_)
+                {
+                    canvas.FillAll(gfx::Color()); // a popup's corners stay see-through
+                }
+                view::PaintTree(root_, canvas);
+            }
+            sk->restore();
+            painted.push_back(clip);
+        }
+        CountPaint(painted, total, pw, ph);
 
         SkPixmap pixmap;
         if (!surface_->peekPixels(&pixmap))
@@ -777,7 +878,20 @@ class MacSurface : public view::Host
                               static_cast<CGBitmapInfo>(kCGImageAlphaPremultipliedFirst),
                           provider, nullptr, false, kCGRenderingIntentDefault);
         CGContextSaveGState(context);
-        CGContextClipToRect(context, dirty);
+        const NSRect *drawn       = nullptr;
+        NSInteger     drawn_count = 0;
+        if (kDoesClipToRectsBeingDrawn && redraw_ == Redraw::kRectangles)
+        {
+            [view_ getRectsBeingDrawn:&drawn count:&drawn_count];
+        }
+        if (drawn != nullptr && drawn_count > 0)
+        {
+            CGContextClipToRects(context, drawn, static_cast<size_t>(drawn_count));
+        }
+        else
+        {
+            CGContextClipToRect(context, dirty);
+        }
         // The view is flipped (y down), as is the raster; CGContextDrawImage draws y up, so flip it back.
         CGContextTranslateCTM(context, 0, bounds.size.height);
         CGContextScaleCTM(context, 1.0, -1.0);
@@ -786,6 +900,52 @@ class MacSurface : public view::Host
         CGImageRelease(image);
         CGDataProviderRelease(provider);
         CGColorSpaceRelease(space);
+        check_.AfterPaint(root_, total, pw, ph, counts_);
+    }
+
+    /** How the window keeps what is to be painted again (ChildWindow::SetRedraw): the environment's word applied to
+        the request, the list or the one rectangle kept from here on, and everything given up that was owed in the other
+        form. The child window's alone: a popup is never asked and keeps one rectangle.
+        @param request  what the owner asks for
+        @return         true when this changed what the window keeps, so that it is to be painted whole once */
+    bool ChooseRedraw(const RedrawRequest &request)
+    {
+        const RedrawRequest chosen = ChosenRedraw(request, core::EnvironmentVariable(kRedrawEnvironmentVariable),
+                                                  core::EnvironmentVariable(kRedrawCheckEnvironmentVariable));
+        if (chosen.redraw == redraw_ && chosen.check_every == check_.Every())
+        {
+            return false;
+        }
+        redraw_ = chosen.redraw;
+        check_.SetEvery(chosen.check_every);
+        const int most = redraw_ == Redraw::kRectangles ? DirtyRegion::kMostRectangles : 1;
+        region_.SetMostRectangles(most);
+        gpu_region_.SetMostRectangles(most);
+        (void)region_.Take();
+        (void)gpu_region_.Take();
+        gpu_dirty_ = {};
+        check_.Restart();
+        return true;
+    }
+
+    /** What the window has painted: its counts, kept in both modes.
+        @return  the counts */
+    const RedrawCounts &RedrawCountsNow() const noexcept
+    {
+        return counts_;
+    }
+
+    /** The whole raster to be painted again, and the check's baseline given up: for a paint made for the window's own
+        reasons (a resize, a new scale, a show, a change of drawing), which changes pixels no view asked about. The
+        caller asks AppKit to draw the whole view. Nothing is kept by a window that has not asked. */
+    void DirtyWholeRaster()
+    {
+        check_.Restart();
+        if (redraw_ == Redraw::kRectangles)
+        {
+            region_.SetBounds(RootArea());
+            region_.AddWhole();
+        }
     }
 
     /** A point in the window's coordinates as a point in the root's.
@@ -894,7 +1054,25 @@ class MacSurface : public view::Host
         return false;
     }
 
+    /** The rule for a window nobody can see (window/VisibilityGate.h): whether the tree is drawn and frames asked for.
+        @return  the gate */
+    VisibilityGate &gate() noexcept
+    {
+        return gate_;
+    }
+
   protected:
+    VisibilityGate gate_; ///< whether the window may draw and be given frames, by what AppKit says of it.
+
+    // What the window keeps to paint again (SetRedraw), in the root's coordinates: **nothing until it is asked**.
+    Redraw       redraw_{Redraw::kBoundingRectangle}; ///< how the window keeps it
+    DirtyRegion  region_{1};     ///< the parts of the CPU raster to paint again, while the window keeps a list
+    gfx::RectI   gpu_dirty_;     ///< the part of the root to paint again on the GPU while the window has not
+                                 ///< asked for a list; empty for none
+    DirtyRegion  gpu_region_{1}; ///< the parts of the GPU's surface to paint again, while the window keeps a list
+    RedrawCounts counts_;        ///< what the window has painted, in both modes
+    RedrawCheck  check_;         ///< the window's own check of the views' requests (check_every in force)
+
     /** The part of the root to paint again on the GPU, while IsDrawnOnTheGpu says the tree is drawn there.
         @param area  the part, in the root's coordinates */
     virtual void GpuInvalidate(gfx::RectI area)
@@ -956,6 +1134,29 @@ class MacSurface : public view::Host
         view_ = nil;
     }
 
+    /** The root's own rectangle: the bounds of every list, in design pixels.
+        @return  the rectangle */
+    gfx::RectI RootArea() const noexcept
+    {
+        return {0, 0, std::max(1, root_.width()), std::max(1, root_.height())};
+    }
+
+    /** What a paint of `painted` adds to the counts.
+        @param painted  the rectangles painted, in the root's coordinates
+        @param total    surface pixels to a design pixel
+        @param pw       the surface's width in pixels
+        @param ph       the surface's height in pixels */
+    void CountPaint(const std::vector<gfx::RectI> &painted, float total, int pw, int ph)
+    {
+        ++counts_.frames;
+        counts_.rectangles += painted.size();
+        for (const gfx::RectI &rectangle : painted)
+        {
+            const gfx::RectI put = DevicePixels(rectangle, total).Intersection({pw, ph});
+            counts_.pixels += static_cast<std::uint64_t>(put.width()) * static_cast<std::uint64_t>(put.height());
+        }
+    }
+
     view::View       &root_;                         ///< The tree drawn; the caller's.
     view::MouseRouter router_;                       ///< Takes the mouse, key and drop events.
     float             scale_;                        ///< Design pixels to points.
@@ -977,7 +1178,7 @@ class MacSurface : public view::Host
     /** Held weakly by every call the surface defers and every dialog it opens: gone with the surface, so neither
         reaches it, or the views it held, afterwards. */
     std::shared_ptr<char>          lifetime_{std::make_shared<char>()};
-    NSMutableArray<NSSavePanel *> *open_panels_{[NSMutableArray array]}; ///< the file dialogs up, cancelled as it goes
+    NSMutableArray<NSSavePanel *> *open_panels_{[NSMutableArray array]}; ///< the file dialogs up, canceled as it goes
     std::vector<MacPopup *>        popups_;          ///< the popups opened over it, which go with it
     bool                           released_{false}; ///< True once Release has let the surface go.
     /** Told of every raw key edge (ChildWindow::SetRawKeyCallback); empty until an owner asks, until when nothing of
@@ -1039,7 +1240,17 @@ class MacPopup final : public view::Popup, public MacSurface
         monitor_ = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown |
                                                                  NSEventMaskOtherMouseDown
                                                          handler:^NSEvent *(NSEvent *event) {
-                                                           const NSPoint     p = [NSEvent mouseLocation];
+                                                           // Where the press is, from the event itself: the cursor's
+                                                           // place
+                                                           // ([NSEvent mouseLocation]) is the press's only when the
+                                                           // pointer moved to it first, and input that does not move it
+                                                           // (accessibility, synthetic events) would read as a press
+                                                           // outside the popup.
+                                                           NSPoint p = event.locationInWindow;
+                                                           if (event.window != nil)
+                                                           {
+                                                               p = [event.window convertPointToScreen:p];
+                                                           }
                                                            const gfx::PointI at{static_cast<int>(std::lround(p.x)),
                                                                                 static_cast<int>(std::lround(p.y))};
                                                            if (!self->Contains(at) && self->outside_)
@@ -1143,6 +1354,8 @@ class MacChildWindow final : public ChildWindow, public MacSurface
         : MacSurface(root, scale, NSMakeRect(0, 0, width * scale, height * scale))
     {
         [parent addSubview:view_];
+        WatchTheVisibility();
+        RefreshVisibility(); // a window made in one that is not on screen starts hidden
     }
 
     /** The frame timer invalidated and the display clock stopped, before the view they tick can go; and the GPU let
@@ -1155,6 +1368,7 @@ class MacChildWindow final : public ChildWindow, public MacSurface
         link_watch_ = nil;
         [timer_ invalidate];
         timer_ = nil;
+        StopWatchingTheVisibility();
         StopWatchingTheOcclusion();
         gpu_surface_.reset();
         gpu_.reset();
@@ -1172,7 +1386,37 @@ class MacChildWindow final : public ChildWindow, public MacSurface
             GpuInvalidate(WholeRoot());
             return;
         }
+        DirtyWholeRaster();
         [view_ setNeedsDisplay:YES];
+    }
+
+    /** How the window keeps what its views ask to paint again (ChildWindow::SetRedraw): the environment's word applied
+        to the request, then the list or the one rectangle kept from here on; the whole window is painted once on a
+        change, and a window asked for what it already does is left as it is.
+        @param request  what the owner asks for; `RedrawRequest{}` for the default
+        @return         what the window now does */
+    Redraw SetRedraw(const RedrawRequest &request) override
+    {
+        if (ChooseRedraw(request))
+        {
+            if (gpu_)
+            {
+                GpuInvalidate(WholeRoot());
+            }
+            else
+            {
+                DirtyWholeRaster();
+                [view_ setNeedsDisplay:YES];
+            }
+        }
+        return redraw_;
+    }
+
+    /** What the window has painted since it was made, in both modes.
+        @return  the counts */
+    RedrawCounts RedrawCountsNow() const override
+    {
+        return MacSurface::RedrawCountsNow();
     }
 
     void SetFrameCallback(std::function<void()> frame) override
@@ -1201,10 +1445,13 @@ class MacChildWindow final : public ChildWindow, public MacSurface
         }
         if (gpu_ && request.gpu_backend == gpu_backend_)
         {
-            return DrawingNow(); // asked again for what it has
+            gpu_cache_ = GpuCacheOf(request);
+            gpu_->SetCache(gpu_cache_); // asked again for what it has, with the cache's numbers as now asked
+            return DrawingNow();
         }
         LetGoOfTheGpu(DrawingFallback::kNotAsked);
         gpu_backend_           = request.gpu_backend;
+        gpu_cache_             = GpuCacheOf(request);
         drawing_.contexts_lost = 0;
         drawing_.renderer.clear();
         if (MakeGpu())
@@ -1271,6 +1518,36 @@ class MacChildWindow final : public ChildWindow, public MacSurface
 
     /** In a window that is on screen and not in the Dock, and not hidden in it by the host.
         @return true when the window shows */
+    /** Tracked from AppKit's occlusion and miniaturize notifications, with a slow watch while hidden.
+        @return  true when a person can see the window */
+    bool IsVisibleOnScreen() const override
+    {
+        return gate_.IsVisible();
+    }
+
+    void SetHiddenFrameInterval(int milliseconds) override
+    {
+        gate_.SetHiddenFrameInterval(milliseconds);
+    }
+
+    void SetDrawsWhileHidden(bool does_draw) override
+    {
+        gate_.SetDrawsWhileHidden(does_draw);
+        if (does_draw)
+        {
+            if (gpu_)
+            {
+                GpuInvalidate(WholeRoot());
+            }
+            else
+            {
+                DirtyWholeRaster();
+                [view_ setNeedsDisplay:YES];
+            }
+        }
+        ScheduleGpuPaint();
+    }
+
     bool Showing() const override
     {
         NSWindow *window = [view_ window];
@@ -1337,6 +1614,91 @@ class MacChildWindow final : public ChildWindow, public MacSurface
         StartPlatformTimer();
     }
 
+    /** A steady clock's reading in milliseconds, for the hidden frame interval.
+        @return  milliseconds on the media clock */
+    static std::int64_t NowMilliseconds()
+    {
+        return static_cast<std::int64_t>(CACurrentMediaTime() * 1000.0);
+    }
+
+    /** Whether a person can see the window now, as AppKit says: in a window that is ordered in, not miniaturized, not
+        hidden, and whose occlusion state has the visible bit - which a minimized, ordered out, fully covered or
+        other-space window has not.
+        @return  true when the window is on a screen a person can see */
+    bool ReadVisibility() const
+    {
+        NSWindow *window = [view_ window];
+        return Showing() && ([window occlusionState] & NSWindowOcclusionStateVisible) != 0;
+    }
+
+    /** The visibility read again, after a notification or at the watch's tick, and the gate told. A window that shows
+        is drawn whole at once and takes its frame source back; one that hides lets it go.
+        */
+    void RefreshVisibility()
+    {
+        if (view_ == nil || !gate_.SetVisible(ReadVisibility()))
+        {
+            return;
+        }
+        if (gate_.IsVisible())
+        {
+            if (gpu_)
+            {
+                GpuInvalidate(WholeRoot());
+            }
+            else
+            {
+                DirtyWholeRaster();
+                [view_ setNeedsDisplay:YES];
+            }
+        }
+        ScheduleGpuPaint(); // the frame source is left as it is: the link falls silent and returns by itself
+    }
+
+    /** Whether the frame callback runs at this tick: while the window shows, or where the product asked for frames off
+        a screen (FrameRequest::keeps_frames_off_screen), or at the hidden interval it asked for. Never decides drawing.
+        @return  true when the callback runs now */
+    bool IsFrameWanted()
+    {
+        return gate_.IsFrameCallbackDue(NowMilliseconds()) || request_.keeps_frames_off_screen;
+    }
+
+    /** The notifications that change what a person can see - occlusion, miniaturizing and deminiaturizing -
+        watched, each read again through RefreshVisibility. The watch timer catches what no notification announces: a
+        view put into a window, or a hidden ancestor. */
+    void WatchTheVisibility()
+    {
+        MacChildWindow *self  = this;
+        NSArray        *names = @[
+            NSWindowDidChangeOcclusionStateNotification, NSWindowDidMiniaturizeNotification,
+            NSWindowDidDeminiaturizeNotification
+        ];
+        visibility_watches_ = [NSMutableArray array];
+        for (NSNotificationName name in names)
+        {
+            id watch = [[NSNotificationCenter defaultCenter] addObserverForName:name
+                                                                         object:nil
+                                                                          queue:nil
+                                                                     usingBlock:^(NSNotification *note) {
+                                                                       if (note.object == [self->view_ window])
+                                                                       {
+                                                                           self->RefreshVisibility();
+                                                                       }
+                                                                     }];
+            [visibility_watches_ addObject:watch];
+        }
+    }
+
+    /** The visibility notifications dropped. */
+    void StopWatchingTheVisibility()
+    {
+        for (id watch in visibility_watches_)
+        {
+            [[NSNotificationCenter defaultCenter] removeObserver:watch];
+        }
+        visibility_watches_ = nil;
+    }
+
     /** The timer the window has always used, running the frame callback at a sixtieth. */
     void StartPlatformTimer()
     {
@@ -1344,7 +1706,8 @@ class MacChildWindow final : public ChildWindow, public MacSurface
         timer_               = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60.0
                                                                repeats:YES
                                                                  block:^(NSTimer *) {
-                                                     if (self->frame_)
+                                                     self->RefreshVisibility();
+                                                     if (self->frame_ && self->IsFrameWanted())
                                                      {
                                                          self->frame_();
                                                      }
@@ -1381,7 +1744,7 @@ class MacChildWindow final : public ChildWindow, public MacSurface
         is_link_silent_ = true;
         pacing_         = {
             FramePacing::kPlatformTimer, 0, pacing_.display_hertz, 0.0, FramePacingFallback::kDisplayLinkSilent, 0};
-        if (request_.keeps_frames_off_screen)
+        if (request_.keeps_frames_off_screen || gate_.DoesDrawWhileHidden())
         {
             StartPlatformTimer();
         }
@@ -1395,6 +1758,7 @@ class MacChildWindow final : public ChildWindow, public MacSurface
         @param period_seconds  the display's refresh period, in seconds; 0 where the link did not say */
     void PacedTick(double tick_seconds, double period_seconds)
     {
+        RefreshVisibility(); // the first tick of a link that came back is also word that the window shows
         last_tick_seconds_ = CACurrentMediaTime();
         if (is_link_silent_)
         {
@@ -1461,7 +1825,7 @@ class MacChildWindow final : public ChildWindow, public MacSurface
         {
             gpu_->AcquireBackBuffer();
         }
-        if (frame_)
+        if (frame_ && IsFrameWanted())
         {
             frame_();
         }
@@ -1477,7 +1841,15 @@ class MacChildWindow final : public ChildWindow, public MacSurface
 
     void GpuInvalidate(gfx::RectI area) override
     {
-        gpu_dirty_ = gpu_dirty_.Union(area);
+        if (redraw_ == Redraw::kRectangles)
+        {
+            gpu_region_.SetBounds(WholeRoot());
+            gpu_region_.Add(area);
+        }
+        else
+        {
+            gpu_dirty_ = gpu_dirty_.Union(area);
+        }
         ScheduleGpuPaint();
     }
 
@@ -1486,6 +1858,13 @@ class MacChildWindow final : public ChildWindow, public MacSurface
     gfx::RectI WholeRoot() const noexcept
     {
         return {0, 0, std::max(1, root_.width()), std::max(1, root_.height())};
+    }
+
+    /** Whether the GPU's surface has something owed to it.
+        @return  true when a part of the root is to be painted again */
+    bool IsGpuDirty() const noexcept
+    {
+        return redraw_ == Redraw::kRectangles ? !gpu_region_.IsEmpty() : !gpu_dirty_.IsEmpty();
     }
 
     /** Whether the frame callback's own tick is running - the timer, or a display link that is not silent - and so
@@ -1502,7 +1881,7 @@ class MacChildWindow final : public ChildWindow, public MacSurface
         many invalidations come before it (CallSoon, which nothing reaches once the window has gone). */
     void ScheduleGpuPaint()
     {
-        if (!gpu_ || is_gpu_paint_scheduled_ || (gpu_dirty_.IsEmpty() && !is_present_owed_) || IsAFrameTickRunning())
+        if (!gpu_ || is_gpu_paint_scheduled_ || (!IsGpuDirty() && !is_present_owed_) || IsAFrameTickRunning())
         {
             return;
         }
@@ -1513,7 +1892,7 @@ class MacChildWindow final : public ChildWindow, public MacSurface
     /** Whether the window is one a frame presented now could be shown in: ordered in, not in the Dock and not hidden -
         what Showing() answers. A frame is not presented to a window that is not, which has nobody to see it, and the
         one drawn meanwhile is presented as the window shows again (WatchTheOcclusion). A window that is merely covered,
-        or behind a locked screen, is presented to as usual: its drawables still come back at once (mac-0, an M6 on
+        or behind a locked screen, is presented to as usual: its drawables still come back at once (a CI Mac, an M6 on
         macOS 27.2 with its screen locked, 2026-11-08: 120 frames, the longest wait for a drawable 5.1 ms, ordered in
         or out), so nothing is gained by holding them back there.
         @return  true when a frame is presented */
@@ -1530,10 +1909,15 @@ class MacChildWindow final : public ChildWindow, public MacSurface
     void PaintOnTheGpu()
     {
         is_gpu_paint_scheduled_ = false;
-        if (!gpu_ || view_ == nil || (gpu_dirty_.IsEmpty() && !is_present_owed_))
+        if (!gpu_ || view_ == nil || (!IsGpuDirty() && !is_present_owed_))
         {
             return;
         }
+        if (!gate_.MayDraw())
+        {
+            return; // nothing is drawn for a window nobody can see: `gpu_dirty_` is kept, and painted as it shows
+        }
+        gate_.TakeDraw();
         const CGFloat backing = [[view_ window] backingScaleFactor] > 0 ? [[view_ window] backingScaleFactor] : 2.0;
         const NSRect  bounds  = [view_ bounds];
         const int     pw      = static_cast<int>(std::ceil(bounds.size.width * backing));
@@ -1557,24 +1941,53 @@ class MacChildWindow final : public ChildWindow, public MacSurface
         if (surface.get() != gpu_surface_.get())
         {
             gpu_surface_ = std::move(surface);
-            gpu_dirty_   = WholeRoot(); // a new surface holds nothing yet
+            // a new surface holds nothing yet
+            if (redraw_ == Redraw::kRectangles)
+            {
+                gpu_region_.SetBounds(WholeRoot());
+                gpu_region_.AddWhole();
+            }
+            else
+            {
+                gpu_dirty_ = WholeRoot();
+            }
         }
         // Taken before painting, so a view that invalidates as it paints is owed a paint of its own.
-        const gfx::RectI dirty = gpu_dirty_;
-        gpu_dirty_             = {};
-        if (!dirty.IsEmpty())
+        const float             total = static_cast<float>(backing) * scale_;
+        std::vector<gfx::RectI> painted;
+        if (redraw_ == Redraw::kRectangles)
         {
-            SkCanvas *sk = gpu_surface_->getCanvas();
-            sk->save();
-            sk->resetMatrix();
-            const float total = static_cast<float>(backing) * scale_;
-            sk->scale(total, total);
+            gpu_region_.SetBounds(WholeRoot());
+            painted = gpu_region_.Take(); // cut to the root
+        }
+        else
+        {
+            if (!gpu_dirty_.IsEmpty())
             {
-                gfx::SkiaCanvas canvas(*sk, 1.0f);
-                canvas.ClipToRect(dirty);
-                view::PaintTree(root_, canvas);
+                painted.push_back(gpu_dirty_);
             }
-            sk->restore();
+            gpu_dirty_ = {};
+        }
+        if (!painted.empty())
+        {
+            if (redraw_ == Redraw::kRectangles)
+            {
+                PaintRectangles(*gpu_surface_, root_, total, painted, false);
+            }
+            else
+            {
+                SkCanvas *sk = gpu_surface_->getCanvas();
+                sk->save();
+                sk->resetMatrix();
+                sk->scale(total, total);
+                {
+                    gfx::SkiaCanvas canvas(*sk, 1.0f);
+                    canvas.ClipToRect(painted.front());
+                    view::PaintTree(root_, canvas);
+                }
+                sk->restore();
+            }
+            CountPaint(painted, total, pw, ph);
             is_present_owed_ = true;
         }
         if (!gpu_)
@@ -1617,6 +2030,7 @@ class MacChildWindow final : public ChildWindow, public MacSurface
         gpu_             = std::move(made.presenter);
         drawing_.drawing = Drawing::kGpu;
         drawing_.why     = DrawingFallback::kNone;
+        gpu_->SetCache(gpu_cache_);
         return true;
     }
 
@@ -1647,13 +2061,15 @@ class MacChildWindow final : public ChildWindow, public MacSurface
     void PutTheViewBackOnItsBackingStore()
     {
         StopWatchingTheOcclusion();
-        gpu_dirty_       = {};
+        gpu_dirty_ = {};
+        (void)gpu_region_.Take();
         is_present_owed_ = false;
         if (is_off_its_backing_store_)
         {
             [view_ setLayerContentsRedrawPolicy:redraw_policy_];
             is_off_its_backing_store_ = false;
         }
+        DirtyWholeRaster();
         [view_ setNeedsDisplay:YES];
     }
 
@@ -1752,14 +2168,15 @@ class MacChildWindow final : public ChildWindow, public MacSurface
     sk_sp<SkSurface>              gpu_surface_; ///< The views' surface on the GPU, as the presenter last made it.
     /** The back end the GPU was asked for with, to make it again with when it is lost; null until a product asks. */
     const GpuBackend *gpu_backend_{nullptr};
+    GpuCacheRequest   gpu_cache_; ///< the cache the product asked for, put on each presenter made.
     DrawingState      drawing_{}; ///< What the window draws with, and why where it fell back.
-    gfx::RectI        gpu_dirty_; ///< The part of the root to paint again on the GPU; empty for none.
     bool is_present_owed_{false}; ///< A frame painted on the GPU and not yet presented: the window was not shown.
     bool is_gpu_paint_scheduled_{false};   ///< A paint on the GPU is queued on the main queue (ScheduleGpuPaint).
     bool is_off_its_backing_store_{false}; ///< The view's layer is not drawn by AppKit: the GPU's layer shows it.
     /** The view's redraw policy before the GPU, put back with the CPU raster. */
     NSViewLayerContentsRedrawPolicy redraw_policy_{NSViewLayerContentsRedrawDuringViewResize};
     id occlusion_watch_{nil}; ///< The watch on the window's occlusion, while on the GPU; nil while there is none.
+    NSMutableArray *visibility_watches_{nil}; ///< The notifications that follow the window's visibility.
 };
 
 float DisplayScaleOf(void *)
@@ -1906,6 +2323,18 @@ reckless::view::KeyEvent KeyOf(NSEvent *event)
     using reckless::view::Key;
     reckless::view::KeyEvent key;
     key.modifiers = MacSurface::ModifiersOf([event modifierFlags]);
+    {
+        // The stroke as the menu shortcuts name it: Command as the primary modifier, Control as itself.
+        const NSEventModifierFlags flags = [event modifierFlags];
+        reckless::view::Shortcut   modifiers;
+        modifiers.control        = (flags & NSEventModifierFlagControl) != 0;
+        modifiers.primary        = (flags & NSEventModifierFlagCommand) != 0;
+        modifiers.shift          = (flags & NSEventModifierFlagShift) != 0;
+        modifiers.alt            = (flags & NSEventModifierFlagOption) != 0;
+        NSString      *typed     = [event charactersByApplyingModifiers:0];
+        const char32_t character = typed.length == 1 ? static_cast<char32_t>([typed characterAtIndex:0]) : char32_t{0};
+        key.stroke               = reckless::app::KeyCodeStroke([event keyCode], character, modifiers);
+    }
     if (const Key named = NamedKeyOfMacKeyCode([event keyCode]); named != Key::kNone)
     {
         key.key = named;

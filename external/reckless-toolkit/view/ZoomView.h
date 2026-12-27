@@ -118,6 +118,13 @@ class ZoomView final : public View, private Host
 
     PointerWatch watch; ///< hears each mouse event this view takes, before the content does; empty for none
 
+    /** View::MovePixels, for this view's own drawing: named here because the content's half (Host::MovePixels, which
+        a view of the content reaches) would hide it.
+        @param area    the part of this view whose drawing moved, in its coordinates, in pixels
+        @param offset  how far it moved, in its pixels
+        @return        true where the window will move the pixels; false where it declined */
+    using View::MovePixels;
+
     // ---- View ------------------------------------------------------------------------------------------------------
 
     /** The content, under the zoom, clipped to its own bounds.
@@ -291,6 +298,26 @@ class ZoomView final : public View, private Host
         Repaint(scaled.SmallestIntegerContainer().Expanded(1));
     }
 
+    /** The content's requests are cut as the window's are: when this view's own host cuts, so does the tree inside.
+        @return  what this view's own host answers; false with none */
+    bool DoesClipInvalidations() const override
+    {
+        const Host *h = host();
+        return h != nullptr && h->DoesClipInvalidations();
+    }
+
+    /** A view of the content moved its pixels: the area and the offset scaled to this view's pixels and handed on as
+        this view's own move, which the window takes or declines (View::MovePixels). The area is not rounded: the
+        window moves only the pixels it covers whole, and paints its edges.
+        @param area    the area moved, in the content's coordinates, in pixels, cut to what shows of the content
+        @param offset  how far, in the content's pixels
+        @return        what the window answers; false in no window */
+    bool MovePixels(gfx::RectF area, gfx::PointF offset) override
+    {
+        const gfx::RectF scaled{area.x() * zoom_, area.y() * zoom_, area.width() * zoom_, area.height() * zoom_};
+        return MovePixelsOf(scaled, gfx::PointF{offset.x * zoom_, offset.y * zoom_});
+    }
+
     /** A popup of the content's: its content shown at this zoom (ZoomedPopup) in a popup of the window's.
         @param popup_content    the popup's view tree; the caller owns it and keeps it alive while the popup is open
         @param at               the popup's top left, in the content's coordinates, in pixels
@@ -316,6 +343,13 @@ class ZoomView final : public View, private Host
     void RequestKeyboardFocus(View *view) override
     {
         router_.Focus(view);
+    }
+
+    /** The content's capture of keys: held by its router, which this view's keys reach.
+        @param taker  takes each key with a stroke first; empty to end */
+    void SetKeyCapture(std::function<bool(const KeyEvent &key)> taker) override
+    {
+        router_.SetKeyCapture(std::move(taker));
     }
 
     /** The router's word that a view of the content has the keyboard or none does: this view takes the window's
@@ -373,9 +407,20 @@ class ZoomView final : public View, private Host
         }
     }
 
+    /** The window's call after a wait; dropped in no window.
+        @param milliseconds  the least time to wait, in milliseconds
+        @param call          what to run, once */
+    void CallAfter(int milliseconds, std::function<void()> call) override
+    {
+        if (Host *h = host())
+        {
+            h->CallAfter(milliseconds, std::move(call));
+        }
+    }
+
     /** The window's file dialog, asked through the host this view lives in.
         @param request  what the dialog asks for
-        @param picked   run once with the path chosen, or an empty string when cancelled */
+        @param picked   run once with the path chosen, or an empty string when canceled */
     void ChooseFile(const FileRequest &request, std::function<void(const std::string &)> picked) override
     {
         View::ChooseFile(request, std::move(picked));
@@ -383,7 +428,7 @@ class ZoomView final : public View, private Host
 
     /** The window's file dialog for several files or a folder, asked through the host this view lives in.
         @param request  what the dialog asks for
-        @param picked   run once with the paths chosen, or none when cancelled */
+        @param picked   run once with the paths chosen, or none when canceled */
     void ChooseFiles(const FileRequest &request, std::function<void(const std::vector<std::string> &)> picked) override
     {
         View::ChooseFiles(request, std::move(picked));

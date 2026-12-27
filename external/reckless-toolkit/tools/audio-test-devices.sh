@@ -17,9 +17,9 @@
 #     with no sound, or a GitHub-hosted runner's kernel built without snd-aloop, can have none: the device suites are
 #     then left out (RECKLESS_AUDIO_DEVICES=none) rather than failed, and anywhere else such a kernel fails;
 #   - read and write on the card's nodes in /dev/snd for this user. They are root:audio 0660, and a runner's user may
-#     not be in the audio group (reckless-ci-lin-0's `runner` is not): an ACL entry for the user on the loopback card's
-#     own nodes - its control and its PCMs, nothing of another card - given with setfacl (the acl package), each run,
-#     since the nodes are made afresh when the module loads;
+#     not be in the audio group (on a CI runner whose `runner` user is not in the audio group): an ACL entry for the
+#     user on the loopback card's own nodes - its control and its PCMs, nothing of another card - given with setfacl
+#     (the acl package), each run, since the nodes are made afresh when the module loads;
 #   - ALSA's sequencer for the MIDI suite: its module (snd-seq) loaded where it is not, and its node, /dev/snd/seq,
 #     opened to the user the same way.
 # Where a step needs a sudo that wants a password, the script stops with the command for a person to run.
@@ -44,6 +44,8 @@ leave_device_suites_out() {
     headers=()
     pkg-config --exists alsa 2> /dev/null || headers+=(libasound2-dev)
     pkg-config --exists jack 2> /dev/null || headers+=(libjack-jackd2-dev)
+    # The reservation's bus suite needs a dbus-daemon of its own even where the device suites are left out.
+    command -v dbus-daemon > /dev/null || headers+=(dbus-daemon)
     if [ ${#headers[@]} -gt 0 ]; then
         if ! $can_sudo; then
             echo "::error::the machine lacks ${headers[*]}: sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ${headers[*]}" >&2
@@ -73,12 +75,17 @@ if [ ! -d /proc/asound ] && [ "$sound_modules" -eq 0 ]; then
     leave_device_suites_out
 fi
 
-# The packages: the two development headers, jackd and setfacl.
+# The packages: the two development headers, jackd, setfacl, and dbus-daemon for the reservation suite.
 missing=()
 pkg-config --exists alsa 2> /dev/null || missing+=(libasound2-dev)
 pkg-config --exists jack 2> /dev/null || missing+=(libjack-jackd2-dev)
 command -v jackd > /dev/null || missing+=(jackd2)
 command -v setfacl > /dev/null || missing+=(acl)
+# The device reservation's suite starts a session bus of its own (tests/devices/PrivateBus.h) and the toolkit loads
+# libdbus at run time, so both are needed to run it: dbus-daemon, with libdbus-1-3 beside it.
+command -v dbus-daemon > /dev/null || missing+=(dbus-daemon)
+[ -e /usr/lib/x86_64-linux-gnu/libdbus-1.so.3 ] || [ -e /usr/lib/aarch64-linux-gnu/libdbus-1.so.3 ] ||
+    missing+=(libdbus-1-3)
 if [ ${#missing[@]} -gt 0 ]; then
     if ! $can_sudo; then
         echo "::error::the machine lacks ${missing[*]}: sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ${missing[*]}" >&2
@@ -102,7 +109,7 @@ if [ -z "$card" ]; then
     # A kernel with sound but built without snd-aloop - which a GitHub-hosted job met on 2026-11-04, put on an image
     # running an AWS kernel (7.0.0-1014-aws) that has sound modules, no CONFIG_SND_ALOOP, and no
     # linux-modules-extra package to try - can have no loopback card whatever is installed. On a GitHub-hosted
-    # runner, where nothing is the organisation's to provision, that is the no-sound case above: the device suites
+    # runner, where nothing is the organization's to provision, that is the no-sound case above: the device suites
     # are left out and the job says why. On any other machine it is a machine that should have test devices and has
     # not, so it fails here, loudly, naming the kernel rather than trying a package that cannot help.
     if ! modinfo snd-aloop > /dev/null 2>&1 && [ -r "$kernel_config" ] && ! is_aloop_in_kernel_config; then
@@ -117,7 +124,7 @@ if [ -z "$card" ]; then
     # linux-modules-extra for that exact kernel, which the image does not install. A self-hosted machine has it
     # already and installs nothing here. Without this the step fails with "Module snd-aloop not found in
     # directory /lib/modules/<kernel>", which is what a public repository's hosted Linux job met the first time
-    # this ran outside the organisation's own machines.
+    # this ran outside the organization's own machines.
     if ! modinfo snd-aloop > /dev/null 2>&1; then
         extra="linux-modules-extra-$(uname -r)"
         echo "the kernel has no snd-aloop; installing $extra"

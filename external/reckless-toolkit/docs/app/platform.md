@@ -22,7 +22,7 @@ cost of firing every tick up to a millisecond late; `ppoll` costs nothing and fi
 Skia draws with its portable SSE2 routines; it is the call that chooses the processor's own - AVX2 and AVX-512 on an
 x86-64 that has them, all carried by the prebuilt Skia - and Skia never makes it of its own accord. Until 2026-11-02
 nothing made it, and every Reckless app drew on SSE2 alone. A filtered, scaled image drawn at 4K took 20.2 ms without
-the call and 6.1 ms with it (Sentinel's bench, `Legion5i`, Windows x64, 2026-11-01); a whole 4K frame of one
+the call and 6.1 ms with it (Sentinel's bench, a Lenovo laptop, Windows x64, 2026-11-01); a whole 4K frame of one
 image upscaled bilinearly gains less, 18.7 to 15.5 ms (the same machine, 2026-11-02). Apple silicon is unaffected, its
 routines being chosen when Skia is built.
 
@@ -81,10 +81,80 @@ action included. The app menu macOS puts before the bar's menus has an About ite
 `MenuBar::about_id` names one of the bar's entries, which it then chooses as that entry's own click does: the app's own
 About window.
 
+The app menu keeps three keys of its own - Hide (Cmd+H), Hide Others (Cmd+Option+H) and Quit (Cmd+Q) - which macOS takes
+before the bar's menus see them. An app that lets the person choose its keys reads them from
+`MacApplicationMenuShortcuts` (`app/MenuBar.h`, the same list on every platform) and refuses them on a Mac. The menu is
+built from that list.
+
+### Notes
+
+`MenuEntry::Note(text)` (and `view::MenuItem::is_note`) is a line of text that tells the person something - what is
+drawing the window now, and why - and is not a command. The menu the toolkit draws (Linux, and any menu a view opens)
+paints it in the ordinary text ink `view::MenuStyle::text`, never lights it under the pointer, never chooses it (a
+click or a release on it does nothing) and has no command number or shortcut. It keeps the height of a text row. The
+menu has no keys of its own to skip it with: where a menu gains them, a note is passed over as a rule is. On macOS and
+Windows a note is a disabled item and the platform draws it: its ink there is the platform's, which the toolkit does
+not control and the tests do not measure.
+
+The reason it is not simply a disabled entry is contrast. A disabled entry is a command that cannot be chosen now, and
+stays dim on purpose (`MenuStyle::disabled_text`, about 3.3:1 against the menu's fill by default, a middle gray on a
+dark one). A note is information a person has to read, so it takes the ordinary light text ink, about 11.8:1 against
+the same fill, over the 4.5:1 that text needs. Judge the two by that luminance ratio, never by hue.
+
+### The numeric keypad and Insert
+
+A press from the numeric keypad is a key of its own: `Shortcut::keypad` is set on the press, with the character the key
+is marked with (`0` to `9`, `.`, `+`, `-`, `*`, `/`) or `ShortcutKey::kReturn` for its Enter, by the key's position and
+whatever Num Lock says. `ShortcutKey::kInsert` is the Insert key on every platform (a Mac's extended keyboard has Help
+in its place, which is what it names; a laptop has none). The tables are plain functions, tested on every platform:
+`ShortcutOfKeySym` for X11 (`XK_KP_*`, with the moving symbols the digits send with Num Lock off),
+`NameKeypadOrInsert` in [win/VirtualKeyShortcut.h](../../window/win/VirtualKeyShortcut.h) (`VK_NUMPAD0` to `VK_NUMPAD9`,
+`VK_DECIMAL`, `VK_MULTIPLY`, `VK_ADD`, `VK_SUBTRACT`, `VK_DIVIDE`, Return with the extended-key flag, and the moving keys
+without it) and in [mac/KeyCodeShortcut.h](../../window/mac/KeyCodeShortcut.h) (the `kVK_ANSI_Keypad*` key codes).
+
+**No existing shortcut changes.** A shortcut with `keypad` false matches the key from either block, as `Primary('+')`
+has matched the keypad's plus; a shortcut with `keypad` true matches the keypad only, and where both would match the
+keypad's own wins (`MenuBar::FindShortcut`). On Windows a Num-Lock-off keypad key is still the moving key it was
+(`Shortcut::navigation` on the press), so a Left shortcut still matches the 4. A keypad digit still types its
+character in a text field. The one visible change: on Linux a keypad digit now chooses a digit shortcut, as it already
+does on macOS. `ShortcutText` writes a keypad key as `Num 0`, `Num Enter`, `Num +` and Insert as `Ins`; on a
+Mac the menu item's key equivalent carries the numeric-pad flag.
+
+Held in `tests/test_keypad_keys.cpp` (the Windows and macOS tables, matching, precedence, text) and
+`AppLinuxKeys.KeypadKeysAreTheirCharactersFlaggedAsTheKeypads` in `tests/test_app_platform.cpp` (X11, on Linux). The
+Windows and macOS mappings are table-tested only: neither platform's event path was run when this was written.
+
+### The unshifted stroke and the key capture
+
+`Shortcut` (and `ShortcutKey`) live in [view/Shortcut.h](../../view/Shortcut.h), in `reckless::view`, so that a view can
+read one without the app layer; `reckless::app` re-exports both. **`view::KeyEvent::stroke`** is the key down as the
+menu shortcuts name it: the key by name, or the character it types with no modifier applied (a letter in lower
+case; Shift+1 is `1`, not `!`), with `keypad`, `navigation` and the modifiers (`primary` is Command on a Mac and
+Control elsewhere). A window fills it for every key down that names a key, Space and the letters included, which
+`KeyEvent::key` gives as the character typed and which a modifier can turn into a control character; it stays empty
+(`Shortcut::empty`) for a modifier alone and for events a test builds without one, so **no existing view or
+consumer sees a change** unless it reads the field. The tables that name a key are the platforms' plain functions,
+held with the keypad's in [linux/KeySymShortcut.h](../../window/linux/KeySymShortcut.h) (`ShortcutOfKeySym`),
+[win/VirtualKeyShortcut.h](../../window/win/VirtualKeyShortcut.h) (`VirtualKeyStroke`) and
+[mac/KeyCodeShortcut.h](../../window/mac/KeyCodeShortcut.h) (`KeyCodeStroke`): the window and the app layer use the same
+ones, and they are tested on every platform.
+
+**`view::Host::SetKeyCapture(taker)`** is for a card that records "press the shortcut you want". From the call
+until it is cleared (`SetKeyCapture({})`), every key down with a stroke is offered to `taker` before any view of the
+tree and before the window's menu shortcuts have it; `taker` answers true to use the key. It may end the capture as it
+runs, which is how the first stroke becomes the answer. A text field with the keyboard never sees the Space or the
+letter, and on Windows the character message that follows a captured key is the capture's too. The capturing view takes
+the keyboard first (`View::RequestKeyboardFocus`), since a window delivers keys only while a view holds it. Keys the system
+keeps (a Mac's Command-Q, Alt+Tab) are not the app's to take. A host that does not implement it ignores the call.
+
+Held in `tests/test_view.cpp` (the router), `tests/test_keypad_keys.cpp` (the Windows and macOS stroke tables) and
+`ChildWindow.AViewIsGivenTheUnshiftedStrokeAndAKeyCaptureTakesTheKeysBeforeIt` (X11, a real child window). The
+Windows and macOS window paths were not run when this was written.
+
 | Platform | The bar | The shortcuts |
 |---|---|---|
 | macOS | the screen's menu bar, after the app menu; each shortcut the item's key equivalent | the window takes a key that is one of the bar's shortcuts before the bar does (its `performKeyEquivalent`, which AppKit asks first) and hands it to the views as a key down; one no view takes reaches the window's `keyDown`, which chooses the entry; every other key, Command-Q among them, is AppKit's |
-| Windows | an HMENU on each window opened with `WindowOptions::menu_bar`, the content keeping its design size under it - the frame grows by the bar's row, the first bar set after the window opened (or while it was full screen) included, and only a maximised window gives the row out of its content, told as a resize; the shortcut's text after a tab | the top-level window's key messages: Ctrl or Alt with a key at its key down, a key that types at its character; a child window hands on the keys its views do not take once `ChildWindow::HandOnKeysTo` is called, and the menu a key with Alt asks for (`WM_SYSCOMMAND`'s `SC_KEYMENU`) with them |
+| Windows | an HMENU on each window opened with `WindowOptions::menu_bar`, the content keeping its design size under it - the frame grows by the bar's row, the first bar set after the window opened (or while it was full screen) included, and only a maximized window gives the row out of its content, told as a resize; the shortcut's text after a tab | the top-level window's key messages: Ctrl or Alt with a key at its key down, a key that types at its character; a child window hands on the keys its views do not take once `ChildWindow::HandOnKeysTo` is called, and the menu a key with Alt asks for (`WM_SYSCOMMAND`'s `SC_KEYMENU`) with them |
 | Linux | a drawn bar, `MenuBarView` ([MenuBarView.h](../../app/MenuBarView.h)), which `AppPlatform::MakeMenuBarView` makes and the app places across the top of its window; its menus the views' own popups | the top-level window's key presses, which a child window sends it when no view took the key |
 
 `AppPlatform::HasNativeMenuBar` says whether the platform shows the bar itself. On every platform the view with the
@@ -106,7 +176,7 @@ was.
 | Platform | Full screen | Back |
 |---|---|---|
 | Windows | borderless: the caption and the sizing frame taken off and `WS_POPUP` put on, the menu bar held off the window, and the window over the whole of the monitor it is most on (`MonitorFromWindow`, `GetMonitorInfo`'s `rcMonitor`, not its work area) at the top of the z-order, which puts the task bar under it; at once | the style, the extended style, the menu bar and the placement it had (`GetWindowPlacement`, `SetWindowPlacement`), at once |
-| macOS | the Mac's own: a full-screen space of the window's own (`toggleFullScreen:`, the collection behaviour `FullScreenPrimary`), which the green button, Control-Command-F and the Globe key's F take it to too; AppKit's animation, so begun when asked and told when it is done | the same, by `toggleFullScreen:` again or the person |
+| macOS | the Mac's own: a full-screen space of the window's own (`toggleFullScreen:`, the collection behavior `FullScreenPrimary`), which the green button, Control-Command-F and the Globe key's F take it to too; AppKit's animation, so begun when asked and told when it is done | the same, by `toggleFullScreen:` again or the person |
 | Linux | the window manager's (EWMH): `_NET_WM_STATE_FULLSCREEN` asked of it by a client message to the root window, the size hints let go, and its word heard back on the window's `_NET_WM_STATE` (`PropertyNotify`), so its own key is followed too; with no window manager that has it (none at all, as under `xvfb-run`, or one without EWMH), the window made undecorated (`_MOTIF_WM_HINTS`) over the whole X screen, at once | the window manager's, the size hints the owner's again; or the decoration, the hints, the place and the size the window had, at once |
 
 **Why borderless on Windows, not exclusive.** Exclusive full screen is a swap chain's, and the child window rasters on
@@ -127,7 +197,7 @@ mnemonic of their own.
 **Why the Mac's own, not a borderless window.** It is what every Mac app's full screen is - a space of its own the
 person swipes between, the menu bar and the Dock out of the way until the pointer reaches for them, the green button
 doing it - and nothing here needs what a borderless window would buy (no animation, staying on the desktop's space). So
-an app that opts in gets the platform's behaviour, its window `FullScreenPrimary`; an app that does not keeps
+an app that opts in gets the platform's behavior, its window `FullScreenPrimary`; an app that does not keeps
 `FullScreenAuxiliary`, its green button zooming as a JUCE Standalone's does. AppKit is asked not to add an Enter Full
 Screen item of its own to the app's View menu (`NSFullScreenMenuItemEverywhere`), only once a window that may go full
 screen opens, since the app places the toolkit's item there; a change asked for while AppKit's animation runs is
@@ -154,9 +224,9 @@ and a caller must then leave the window where it is.
 
 | Platform | Placed | The screens |
 |---|---|---|
-| macOS | the frame's top left (`setFrameOrigin:`, against Cocoa's y-up); refused while full screen or minimised | each `NSScreen`'s `visibleFrame`, y down, the main screen's first |
-| Linux | the **client area's** top left, as `Position` reads it (`XTranslateCoordinates`): the size hints given the place as an asked one (`USPosition`) with static gravity, then `XMoveWindow`; refused while full screen or minimised (`WM_STATE` iconic) | RandR's monitors (`XRRGetMonitors`, RandR 1.5), the primary first, each held to what the window manager says its panels leave of it |
-| Windows | the window rectangle's top left (`SetWindowPos` with no size, z-order or activation change), as `Position` reads it (`GetWindowRect`); put again if a `WM_DPICHANGED` moved it; refused while full screen or minimised | each monitor's work area (`GetMonitorInfo`'s `rcWork`, through `EnumDisplayMonitors`), the primary's first |
+| macOS | the frame's top left (`setFrameOrigin:`, against Cocoa's y-up); refused while full screen or minimized | each `NSScreen`'s `visibleFrame`, y down, the main screen's first |
+| Linux | the **client area's** top left, as `Position` reads it (`XTranslateCoordinates`): the size hints given the place as an asked one (`USPosition`) with static gravity, then `XMoveWindow`; refused while full screen or minimized (`WM_STATE` iconic) | RandR's monitors (`XRRGetMonitors`, RandR 1.5), the primary first, each held to what the window manager says its panels leave of it |
+| Windows | the window rectangle's top left (`SetWindowPos` with no size, z-order or activation change), as `Position` reads it (`GetWindowRect`); put again if a `WM_DPICHANGED` moved it; refused while full screen or minimized | each monitor's work area (`GetMonitorInfo`'s `rcWork`, through `EnumDisplayMonitors`), the primary's first |
 
 **What a window manager says on Linux.** X knows the monitors; only the window manager knows the panels. EWMH's
 `_NET_WORKAREA` is one rectangle for the whole desktop, which is exact where every panel sits on an edge of the
@@ -175,8 +245,8 @@ which may move its top left to where Windows suggests, so `SetPosition` puts the
 **A move is asked, not made.** A window manager has the last word on where a window goes, and may keep it on its work
 area or move it on; `SetPosition`'s true says the move was asked, and `Position` says where the window went once the
 window manager has placed it. Static gravity is what makes the point the client area's under a window manager that
-draws a title bar over the window; Muffin honours it (Cinnamon 6.6 on jonny-precision: a window at 800, 440 put back
-read 800, 440, and one put at 480, 260 read 480, 260), as a window manager following ICCCM does.
+draws a title bar over the window; Muffin honors it (Cinnamon 6.6 on a Dell Precision 5530: a window at 800, 440 put
+back read 800, 440, and one put at 480, 260 read 480, 260), as a window manager following ICCCM does.
 
 **What the suites prove.** The rules that pick a display's area are held without a display (`tests/test_window_place.cpp`).
 On Linux the platform suite (`tests/test_app_platform.cpp`) puts a window back where it stands and moves it, and under
@@ -192,17 +262,17 @@ shows nothing has none. A move between two monitors of different DPI wants a sec
 
 What a host that attaches a plug-in's editor to a top-level window of its own needs of the platform - a DAW opening one
 `AppWindow` per VST3 `IPlugView` and calling `attached(window->Handle(), ...)` - and what the toolkit gives it. All of it
-is additive: no default, signature or behaviour a shipped product has changed.
+is additive: no default, signature or behavior a shipped product has changed.
 
 | Need | Where it is | Notes |
 |---|---|---|
 | A window with **no child window** in it | `AppPlatform::OpenWindow` | Legal on every platform: it draws nothing itself (Linux's X window has a black background pixel, Windows' class a black brush, macOS' content view nothing), survives a resize and closes by being destroyed. `Handle()` is the NSView, the HWND or the X window's id. A window with no child window is not one the toolkit paints: whatever is attached must cover the client area. |
 | The content size, **exactly, in the handle's units** | `AppWindow::ContentSizeInUnits`, `SetContentSizeInUnits` | Units are pixels on Windows and Linux and points on macOS, what `IPlugView::getSize`, `onSize` and `IPlugFrame::resizeView` count in. `SetContentSize` goes through design pixels, which at a fractional scale cannot name every pixel. `SetContentSizeInUnits` **tells neither `resized` nor `resized_in_units`** on any platform: the caller set the size and knows it, and a plug-in told the size it asked for would be asked again. |
-| Resizable by the person, **per window and at any time** | `AppWindow::SetUserResizable(is_resizable, least, most)` | The limits are in the handle's units. It replaces what `WindowOptions::constrain` opened the window with: Windows' `WS_THICKFRAME` and `WM_SIZING`, macOS' resizable style mask and `windowWillResize`, and X11's size hints are the ones a window opened with a constraint already used. A window opened with no constraint is one size until this says otherwise. |
+| Resizable by the person, **per window and at any time** | `AppWindow::SetUserResizable(is_resizable, least, most)` | The limits are in the handle's units. It replaces what `WindowOptions::constrain` opened the window with: Windows' `WS_THICKFRAME` with `WS_MAXIMIZEBOX` (a dialog's Maximize button stays off; a maximized window made fixed is restored first) and `WM_SIZING`, macOS' resizable style mask and `windowWillResize`, and X11's size hints are the ones a window opened with a constraint already used. A window opened with no constraint is one size until this says otherwise. |
 | The person's resize, **in units** | `WindowOptions::resized_in_units(width, height)` | For a window with no child window as for one with. `resized` is told too, in design pixels, as it always was; the new callback is the exact size in the handle's units, which is what `onSize` takes. Neither is told for a size the app set. |
 | Close requested; close | `WindowOptions::closing`; destroy the `AppWindow` | `closing` is the close button, or Escape on a dialog, and does not close the window. Closing is destroying the `AppWindow`, which tells nothing, so call `IPlugView::removed` first, and **destroy after the event has returned** (`CallSoon`) rather than inside `closing`: macOS is inside `windowShouldClose:` there. |
 | The content scale | `AppWindow::Scale()`, `WindowOptions::rescaled` | The window's units per design pixel (Windows: the monitor's DPI over 96; Linux: the desktop's; macOS: 1, a window of points). `rescaled` is told when a window moves to a monitor of another scale, **on Windows only**: Linux reads the desktop's scale once, as the window opens (see below). |
-| A repeating timer the app can stop | `AppPlatform::AddTimer`, `CancelTimer` | `StartTimer` has no cancel and keeps it that way. `AddTimer` returns a token (never 0); `CancelTimer` stops it at once, from inside its own tick too. Natively `KillTimer` on Windows, `invalidate` on macOS and the loop's own table on Linux; the default on `AppPlatform` wraps `StartTimer`, so a platform of a suite's own keeps compiling and the cancelled timer stops calling the app. |
+| A repeating timer the app can stop | `AppPlatform::AddTimer`, `CancelTimer` | `StartTimer` has no cancel and keeps it that way. `AddTimer` returns a token (never 0); `CancelTimer` stops it at once, from inside its own tick too. Natively `KillTimer` on Windows, `invalidate` on macOS and the loop's own table on Linux; the default on `AppPlatform` wraps `StartTimer`, so a platform of a suite's own keeps compiling and the canceled timer stops calling the app. |
 | **Linux's VST3 `IRunLoop`**: file descriptors | `AppPlatform::CanWatchFileDescriptors`, `WatchFileDescriptor`, `UnwatchFileDescriptor` | `registerEventHandler(handler, fd)` is `WatchFileDescriptor(fd, [handler] { handler->onFDIsSet(fd); })` and `unregisterEventHandler` is `UnwatchFileDescriptor`; `registerTimer(handler, ms)` is `AddTimer(ms, [handler] { handler->onTimer(); })` and `unregisterTimer` is `CancelTimer`. The loop is the app's own `ppoll` (the same one a child window's `RunLoop::WatchFd` uses), so the handlers run on the main thread between X events. **Level triggered**: a descriptor left readable calls back on every turn, so the handler reads it or unwatches it; unwatching from inside the callback is safe. Elsewhere `CanWatchFileDescriptors` is false and `WatchFileDescriptor` answers 0 - VST3's `IRunLoop` is Linux's alone. |
 
 **What Windows and macOS do that Linux does not.** `WindowOptions::resized` (design pixels) is told for a size the app
@@ -222,7 +292,7 @@ needs.
 **What the suites prove.** On Linux, under `xvfb-run` (`tests/test_app_platform.cpp`): a window with no child window set
 to an exact odd size reads it back and tells no one; the person's resize, made by resizing the X window from another
 connection as a window manager does, reaches `resized_in_units` in pixels; a `WM_DELETE_WINDOW` reaches `closing`
-without closing the window and destroying it removes the X window; a timer cancelled from outside and from inside its own
+without closing the window and destroying it removes the X window; a timer canceled from outside and from inside its own
 tick stops; a pipe's descriptor is polled level triggered and unwatched from its own callback. Windows' and macOS' code
 for the same is compiled by CI and not run: CI's runners show no window to a service.
 

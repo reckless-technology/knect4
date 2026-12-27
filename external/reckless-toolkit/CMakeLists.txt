@@ -6,7 +6,7 @@ if(POLICY CMP0156)
     cmake_policy(SET CMP0156 NEW)
 endif()
 # URL archives take the extraction time rather than their contents' historical timestamps, so a changed dependency
-# is newer than targets made from the one before it. CMake 3.24 made this CMP0135's NEW behaviour.
+# is newer than targets made from the one before it. CMake 3.24 made this CMP0135's NEW behavior.
 if(POLICY CMP0135)
     cmake_policy(SET CMP0135 NEW)
 endif()
@@ -15,7 +15,7 @@ endif()
 # and the user's files (core/), the drawing layer (gfx/) and the series' look on it (look/), the
 # views a panel is made of (view/) and the series' panel on them (panel/), the child window a panel is shown in on Skia
 # (window/, skia/), an app's platform layer (app/), the audio device layer (audio/), the controllers a program reads
-# beside the keyboard (input/), the network (net/), the update check (update/) and the licence (licence/), with the
+# beside the keyboard (input/), the network (net/), the update check (update/) and the license (licence/), with the
 # artwork they draw (assets/), the suites that hold them (tests/) and the CMake helpers a product builds its binaries
 # with (cmake/). Every directory is an include directory of its own and a header is included by its bare name
 # ("View.h").
@@ -41,6 +41,9 @@ set(RECKLESS_TOOLKIT_DIR "${CMAKE_CURRENT_SOURCE_DIR}" CACHE INTERNAL "The toolk
 if(PROJECT_IS_TOP_LEVEL)
     set(CMAKE_CXX_STANDARD 20)
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
+    # Strict ISO (-std=c++20, not gnu++20), so -Wpedantic sees every extension the code leans on.
+    set(CMAKE_CXX_EXTENSIONS OFF)
+    set(CMAKE_C_EXTENSIONS OFF)
     if(MSVC)
         # The static runtime, as every binary built on the toolkit links it, so a plug-in loads in any host.
         set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -68,18 +71,18 @@ option(RECKLESS_BUILD_AUDIO "Build the audio device layer and its suites" ON)
 # compiles none of it. The layer's headers (reckless_common_input) and their suite are there either way.
 option(RECKLESS_BUILD_INPUT "Build the controller back ends (input/) and their suite" ${PROJECT_IS_TOP_LEVEL})
 # Windows only: the audio device layer offers ASIO devices, through the toolkit's ASIO back end on Steinberg's ASIO SDK. The
-# SDK is dual-licensed, Steinberg's proprietary ASIO licence or GPLv3, and a closed product takes the proprietary one,
+# SDK is dual-licensed, Steinberg's proprietary ASIO license or GPLv3, and a closed product takes the proprietary one,
 # whose terms the build keeps: the SDK is fetched from Steinberg's own server at a pinned version with a hash, below,
-# and never committed or shipped (the licence forbids distributing it in part or whole), and Steinberg's usage
+# and never committed or shipped (the license forbids distributing it in part or whole), and Steinberg's usage
 # guidelines are kept where ASIO shows - the ASIO-compatible logo and the trademark line beside an ASIO device's choice
 # (app/SettingsWidgets.h's AsioNoticeView, look/LookTrademarks.h). RECKLESS_ASIO off builds without it;
 # RECKLESS_ASIO_SDK_DIR names an unzipped SDK (the folder holding common/iasiodrv.h) to build on instead of the fetch.
 option(RECKLESS_ASIO "Windows: the audio device layer offers ASIO devices, on Steinberg's ASIO SDK (fetched)" ON)
 set(RECKLESS_ASIO_SDK_DIR "" CACHE PATH "Windows: an unzipped Steinberg ASIO SDK to build on instead of fetching one")
 # Fetch the ASIO SDK wherever ASIO is on, even where nothing compiles it: a product's third-party notices quote the
-# licence of the SDK's host files, which its notices script reads from the fetched tree on any platform.
+# license of the SDK's host files, which its notices script reads from the fetched tree on any platform.
 option(RECKLESS_TOOLKIT_FETCH_ASIO_SDK "Fetch the ASIO SDK on every platform, for a product's notices" OFF)
-# Demo mode: a product gates an unlicensed binary (the switch, licence/DemoMode.h, which the licence's targets carry as
+# Demo mode: a product gates an unlicensed binary (the switch, licence/DemoMode.h, which the license's targets carry as
 # a compile definition so every translation unit that reads it agrees). Off until a product is sold.
 option(RECKLESS_DEMO_MODE "Gate an unlicensed product: the build's demo switch (licence/DemoMode.h)" OFF)
 
@@ -88,17 +91,33 @@ include(ToolkitPins)
 include(RecklessEmbed)  # reckless_embed, reckless_embedded_bytes, reckless_module_assets: files inside a binary
 include(RecklessBundle) # reckless_bundle_icon and the rest: what a bundle carries beside its module
 
-# The strict warning set on every compiler, for every target the toolkit (and a product) owns. Deliberately not errors:
-# a new compiler release must not break the build. The code is kept warning-free on gcc, clang and MSVC. The flags
-# follow the compiler's command line, not its make: MSVC is true for cl and for clang-cl, which takes cl's spelling and
-# reads -Wall as clang's -Weverything, and false for clang++ on Windows, which takes the GNU spelling. A product that
-# defines the target first keeps its own.
+# Every warning in the toolkit's own builds is an error, so a warning is fixed where it appears and never sits unread in
+# a CI log. That is for the toolkit built as itself (its tests and its CI), where its own pinned compilers raise the
+# warnings and a developer fixes them. Consumed as a subtree by a product, the toolkit's code meets that product's
+# compiler, which a new release can make warn about code that was clean the day before, and a product's build must not
+# break for a line of the toolkit it did not write: there the warnings stay on and the errors are off, and the
+# toolkit's own CI catches the warning on its own build.
+option(RECKLESS_TOOLKIT_WARNINGS_AS_ERRORS "Make every warning in the toolkit's own targets an error"
+       ${PROJECT_IS_TOP_LEVEL})
+
+# The strict warning set on every compiler, for every target the toolkit (and a product) owns: the code is kept
+# warning-free on gcc, clang, MSVC and clang-cl. The flags follow the compiler's command line, not its make: MSVC is
+# true for cl and for clang-cl, which takes cl's spelling (/WX) and reads -Wall as clang's -Weverything, and false for
+# clang++ on Windows, which takes the GNU spelling. The set is on this target and not on CMAKE_CXX_FLAGS because
+# third-party code (the fetched dependencies and GoogleTest, which does not compile under a global -Wpedantic) keeps
+# its own flags. A product that defines the target first keeps its own.
 if(NOT TARGET reckless_warnings)
     add_library(reckless_warnings INTERFACE)
     if(MSVC)
         target_compile_options(reckless_warnings INTERFACE /W4 /permissive-)
+        if(RECKLESS_TOOLKIT_WARNINGS_AS_ERRORS)
+            target_compile_options(reckless_warnings INTERFACE /WX)
+        endif()
     else()
         target_compile_options(reckless_warnings INTERFACE -Wall -Wextra -Wpedantic)
+        if(RECKLESS_TOOLKIT_WARNINGS_AS_ERRORS)
+            target_compile_options(reckless_warnings INTERFACE -Werror)
+        endif()
     endif()
 endif()
 
@@ -109,6 +128,30 @@ include(RecklessDownload)
 if(RECKLESS_TOOLKIT_BUILD_TESTS)
     if(PROJECT_IS_TOP_LEVEL)
         enable_testing()
+    endif()
+    # reckless_fetch_content's shared download cache and its retries, in CMake's script mode with a local file:// URL
+    # for the host (tests/check_download_cache.cmake). The refusal of a file that is not the pin is a configure error, so
+    # that test passes on the error's own words.
+    foreach(download_case fetch_writes_cache cache_hit_no_fetch cache_wrong_hash cache_from_environment no_cache
+                          retry_succeeds retry_gives_up no_cache_left_after_wrong_hash)
+        add_test(NAME download_${download_case}
+                 COMMAND ${CMAKE_COMMAND} -DCASE=${download_case} -DCMAKE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/cmake
+                         -DWORK=${CMAKE_CURRENT_BINARY_DIR}/download-test/${download_case}
+                         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_download_cache.cmake)
+    endforeach()
+    add_test(NAME download_upstream_wrong_hash
+             COMMAND ${CMAKE_COMMAND} -DCASE=upstream_wrong_hash -DCMAKE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/cmake
+                     -DWORK=${CMAKE_CURRENT_BINARY_DIR}/download-test/upstream_wrong_hash
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_download_cache.cmake)
+    set_tests_properties(download_upstream_wrong_hash PROPERTIES PASS_REGULAR_EXPRESSION "is not the pinned file")
+    # The shared CI scripts (tools/ci) on fake files and stub programs (tests/check_ci_scripts.sh). /bin/bash by name:
+    # on macOS it is the 3.2 the scripts must run under.
+    if(UNIX)
+        foreach(ci_script build-width with-display)
+            add_test(NAME toolkit_${ci_script}
+                     COMMAND /bin/bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_ci_scripts.sh ${ci_script}
+                             ${CMAKE_CURRENT_BINARY_DIR}/ci-script-test/${ci_script})
+        endforeach()
     endif()
     # GoogleTest for the gtest suites: gtest alone, nothing here mocks, and gmock is four more libraries to compile.
     if(NOT TARGET GTest::gtest)
@@ -133,7 +176,7 @@ if(RECKLESS_TOOLKIT_BUILD_TESTS)
     endif()
 endif()
 
-# The ASIO SDK (the comment by RECKLESS_ASIO above says why it is fetched and what its licence asks): Steinberg's
+# The ASIO SDK (the comment by RECKLESS_ASIO above says why it is fetched and what its license asks): Steinberg's
 # download server keeps every release at a versioned name, so the zip is pinned by that name and its hash, like every
 # other fetch, and kept under FETCHCONTENT_BASE_DIR. Its single top-level folder is stripped, so the SDK's root, with
 # common/iasiodrv.h, is the source dir. On Windows the audio layer compiles its ASIO back end on the SDK's headers and
@@ -161,12 +204,14 @@ endif()
 # from one commit of stb (public domain or MIT, likewise). Each a tarball with a hash, as every fetch is; neither
 # repository has a build the toolkit wants, so each SOURCE_SUBDIR names a directory that does not exist and
 # MakeAvailable fetches without adding anything (the three files compile, once, into reckless_audio_decoders, below).
-# The dr_libs commit carries fixes after the last tags of both headers (dr_flac 0.13.3, dr_mp3 0.7.3): a decode error
-# dr_flac went on past, and an out-of-bounds read in dr_mp3's Xing parse. stb_vorbis is 1.22, the commit that last
-# touched it. A product finds the stb tree through FetchContent_GetProperties(stb) for stb_image.
+# The dr_libs commit (2026-11-26) is after both headers' last versions (dr_flac 0.13.4, dr_mp3 0.7.4), and carries the
+# earlier fixes (a decode error dr_flac went on past, an out-of-bounds read in dr_mp3's Xing parse) and dr_flac's later
+# robustness work, in which the Rice decode predicts in 64 bits: at the commit before, a damaged file overflowed the
+# 32-bit prediction, signed and undefined, which the sanitizer job found (#179). stb_vorbis is 1.22, the commit that
+# last touched it. A product finds the stb tree through FetchContent_GetProperties(stb) for stb_image.
 reckless_fetch_content(dr_libs
     https://github.com/mackron/dr_libs/archive/${RECKLESS_DR_LIBS_COMMIT}.tar.gz
-    4654acb029f4f2a43ac2edb60c4cb09f40615b4b5bee9709954f910cb979e5fd
+    3b985f8c14fd34718ba209f8df265f49bdbd0800e51b6fec559e4ecfd98d2261
     SOURCE_SUBDIR reckless-builds-this-itself)
 reckless_fetch_content(stb
     https://github.com/nothings/stb/archive/${RECKLESS_STB_COMMIT}.tar.gz
@@ -174,8 +219,8 @@ reckless_fetch_content(stb
     SOURCE_SUBDIR reckless-builds-this-itself)
 FetchContent_MakeAvailable(dr_libs stb)
 
-# A licence is checked by its Ed25519 signature (licence/): Monocypher, a small C library of modern cryptography under
-# the licence the user prefers of BSD 2-clause and CC0, fetched as its release tag with a hash; only its RFC 8032
+# A license is checked by its Ed25519 signature (licence/): Monocypher, a small C library of modern cryptography under
+# the license the user prefers of BSD 2-clause and CC0, fetched as its release tag with a hash; only its RFC 8032
 # Ed25519 (src/optional/monocypher-ed25519.c, SHA-512 inside) and the curve arithmetic under it in src/monocypher.c are
 # compiled (reckless_monocypher, below). 4.0.3 is the release that fixed a timing leak in EdDSA signing.
 reckless_fetch_content(monocypher
@@ -233,6 +278,17 @@ if(RECKLESS_BUILD_AUDIO)
             # reckless_audio_devices below).
             list(APPEND RECKLESS_AUDIO_APIS "ALSA (the toolkit's own)" "ALSA sequencer (the toolkit's own)")
         endif()
+        # libdbus is loaded by name at run time too (audio/linux/DBusLoader.cpp), for the device reservation: nothing is
+        # linked and no D-Bus header is needed to build.
+        add_library(reckless_dbus_loader STATIC "${CMAKE_CURRENT_SOURCE_DIR}/audio/linux/DBusLoader.cpp")
+        target_include_directories(reckless_dbus_loader PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/audio/linux")
+        target_link_libraries(reckless_dbus_loader PRIVATE reckless_warnings ${CMAKE_DL_LIBS})
+        set_target_properties(reckless_dbus_loader PROPERTIES POSITION_INDEPENDENT_CODE ON)
+        # libpulse likewise (audio/linux/PulseLoader.cpp), to put the desktop's sound back after a card is released.
+        add_library(reckless_pulse_loader STATIC "${CMAKE_CURRENT_SOURCE_DIR}/audio/linux/PulseLoader.cpp")
+        target_include_directories(reckless_pulse_loader PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/audio/linux")
+        target_link_libraries(reckless_pulse_loader PRIVATE reckless_warnings ${CMAKE_DL_LIBS})
+        set_target_properties(reckless_pulse_loader PROPERTIES POSITION_INDEPENDENT_CODE ON)
         find_path(RECKLESS_JACK_INCLUDE_DIR jack/jack.h)
         if(RECKLESS_JACK_INCLUDE_DIR)
             # Every JACK function the toolkit calls must be one the loader stands in for: a call JackNames.h lacks
@@ -337,8 +393,12 @@ target_compile_definitions(reckless_audio_decoders PUBLIC
     STB_VORBIS_NO_STDIO
     STB_VORBIS_NO_PUSHDATA_API)
 target_compile_options(reckless_audio_decoders INTERFACE $<$<CXX_COMPILER_ID:MSVC>:/external:W0>)
-# The vendored file's warnings are its own; core/VorbisCrcTable.cpp, the toolkit's, keeps the toolkit's.
-set_source_files_properties(core/AudioDecoders.c PROPERTIES COMPILE_OPTIONS "$<IF:$<C_COMPILER_ID:MSVC>,/w,-w>")
+# The vendored file's warnings are its own; core/VorbisCrcTable.cpp, the toolkit's, keeps the toolkit's. -fwrapv makes
+# the decoders' signed arithmetic wrap, as MSVC's already does: dr_flac predicts in 32 bits where a stream says its
+# precision allows, and a damaged stream that lies overflows the sum, which would be undefined on input a user hands us.
+# Wrapped, the frame decodes to wrong samples and the reader goes on; the sanitizer job found it (#179).
+set_source_files_properties(core/AudioDecoders.c PROPERTIES
+    COMPILE_OPTIONS "$<IF:$<C_COMPILER_ID:MSVC>,/w,-w>;$<$<NOT:$<C_COMPILER_ID:MSVC>>:-fwrapv>")
 target_link_libraries(reckless_audio_decoders PRIVATE reckless_warnings)
 set_target_properties(reckless_audio_decoders PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden
                                                          CXX_VISIBILITY_PRESET hidden)
@@ -353,7 +413,7 @@ set_target_properties(reckless_common_audio_files PROPERTIES POSITION_INDEPENDEN
 
 # ---------------------------------------------------------------------------------------------------------------
 # Drawing: header only, namespace reckless::gfx, included by bare name - a panel's geometry (points, rectangles,
-# transforms), colour, paths, fonts and text placement, images and the Canvas every panel draws on, written against no
+# transforms), color, paths, fonts and text placement, images and the Canvas every panel draws on, written against no
 # toolkit, so the panels' drawing outlives the renderer underneath it (gfx/skia's SkiaCanvas draws a Canvas through
 # Skia), and the meters' artwork read from its SVG and drawn on any Canvas (SvgArt.h).
 # ---------------------------------------------------------------------------------------------------------------
@@ -446,8 +506,8 @@ target_link_libraries(reckless_update INTERFACE reckless_common_net reckless_com
                                                 reckless_common_view)
 
 # ---------------------------------------------------------------------------------------------------------------
-# The licence: namespace reckless::licence, included by bare name - a licence's text and its Ed25519 signature checked
-# against the public keys a build holds, offline (Licence.h, PublicKeys.h), and the licence a machine keeps for every
+# The license: namespace reckless::licence, included by bare name - a license's text and its Ed25519 signature checked
+# against the public keys a build holds, offline (Licence.h, PublicKeys.h), and the license a machine keeps for every
 # product on it (LicenceStore.h, its files under the user's and the machine's settings folders, whose platform part is
 # reckless_core_preset_files). The one compiled part is the signature's check (Ed25519.cpp), on Monocypher's Ed25519,
 # compiled once as C with its warnings left to it in reckless_monocypher - the curve arithmetic and RFC 8032's Ed25519,
@@ -479,7 +539,7 @@ set_target_properties(reckless_common_licence PROPERTIES POSITION_INDEPENDENT_CO
 
 # ---------------------------------------------------------------------------------------------------------------
 # The window's headers without the window: the shell every window's view tree is rooted in (window/ShellView.h, on the
-# views), the licence's card (LicenceDialog.h), the module's embedded files (Embedded.h) and what a module's panel is
+# views), the license's card (LicenceDialog.h), the module's embedded files (Embedded.h) and what a module's panel is
 # made with (ModulePanel.h), for code that names them with no Skia - the view suites. reckless_window_api (skia/) is
 # these with the renderer.
 # ---------------------------------------------------------------------------------------------------------------
@@ -497,7 +557,7 @@ target_link_libraries(reckless_app_headers INTERFACE reckless_window_headers rec
 # An app's shell on the platform's seam, written against no platform and no renderer, so a suite drives it on its own
 # platform (tests/FakeAppPlatform.h): the window opened round the app's views and its loop run, with the command line's
 # --smoke (app/AppRun.h), the root that zooms a layout down to a small screen and shows the series' tooltip
-# (app/AppRoot.h), the window's sizes from a View menu held on that root (app/AppWindowSizes.h), the app's colours and
+# (app/AppRoot.h), the window's sizes from a View menu held on that root (app/AppWindowSizes.h), the app's colors and
 # fonts (app/AppTheme.h), the widgets an app's window is made of (app/AppWidgets.h) and the update check an app runs
 # (app/AppUpdates.h). reckless_app_resources (below, with the GUI) adds what the views draw with on Skia.
 add_library(reckless_app_shell STATIC app/AppRun.cpp app/AppRoot.cpp app/AppWindowSizes.cpp)
@@ -508,25 +568,52 @@ target_link_libraries(reckless_app_shell
 # ---------------------------------------------------------------------------------------------------------------
 # The audio device layer: header only but for the devices, namespace reckless::audio, included by bare name - the
 # device and MIDI interfaces (AudioDevice.h), the settings an app keeps (AudioSettings.h: reckless-technology/<name>/
-# audio.json) and an offline device for the suites (OfflineDevice.h). The devices themselves are reckless_audio_devices,
-# with the toolkit's own back ends on each platform's API (audio/mac/, audio/win/, audio/linux/).
+# audio.json), what every back end's MIDI output is built from (MidiOutputQueue.h, MidiOutputPorts.h and
+# MidiOutputSender.h) and an offline device for the suites (OfflineDevice.h). The devices themselves are
+# reckless_audio_devices, with the toolkit's own back ends on each platform's API (audio/mac/, audio/win/,
+# audio/linux/).
 # ---------------------------------------------------------------------------------------------------------------
 add_library(reckless_common_audio INTERFACE)
 target_include_directories(reckless_common_audio INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/audio")
 target_link_libraries(reckless_common_audio INTERFACE reckless_common_core)
+
+# The standing a real stream's callback thread has on this platform, for a thread an app paces with no device behind
+# it - a simulated or offline device run against the clock (RealtimeThread.h, JoinPacedAudioThread; the PacedStream
+# constructor of RealtimeThreadScope.h): Linux's round-robin scheduling, Windows' multimedia scheduler, macOS's
+# time-constraint policy, from the headers the back ends' own joins use. Needs nothing of the device layer, so it is
+# built whether or not that is.
+add_library(reckless_audio_realtime STATIC audio/RealtimeStanding.cpp)
+target_link_libraries(reckless_audio_realtime PUBLIC reckless_common_audio PRIVATE Threads::Threads reckless_warnings)
+if(WIN32)
+    target_link_libraries(reckless_audio_realtime PRIVATE avrt) # the multimedia scheduler
+endif()
+
+# The device reservation's logic (audio/linux/CardReservation.cpp): the freedesktop protocol written on a seam with no
+# D-Bus and no ALSA in it, so its suite runs on every platform, hosted runners included
+# (docs/audio/device-reservation.md).
+add_library(reckless_card_reservation STATIC audio/linux/CardReservation.cpp audio/linux/DesktopSound.cpp)
+target_include_directories(reckless_card_reservation PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/audio/linux")
+target_link_libraries(reckless_card_reservation PRIVATE reckless_warnings)
+set_target_properties(reckless_card_reservation PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 if(RECKLESS_BUILD_AUDIO)
     # DeviceBackends.cpp is the only place that knows which back ends this build carries, and the one a product calls
     # through: it assembles them by hand, since a self-registering back end in a translation unit nothing references
     # is stripped from this static library by the linker (audio/DeviceBackends.h says so at length).
     add_library(reckless_audio_devices STATIC audio/DeviceBackends.cpp)
-    target_link_libraries(reckless_audio_devices PUBLIC reckless_common_audio PRIVATE Threads::Threads reckless_warnings)
+    target_link_libraries(reckless_audio_devices PUBLIC reckless_common_audio reckless_audio_realtime
+                                                 PRIVATE Threads::Threads reckless_warnings)
     if(APPLE)
         # CoreAudio, the toolkit's own back end on the HAL (audio/mac/CoreAudioDevice.cpp), and MIDI on CoreMIDI
         # (audio/mac/CoreMidi.cpp).
-        target_sources(reckless_audio_devices PRIVATE audio/mac/CoreAudioDevice.cpp audio/mac/CoreMidi.cpp)
+        # The app's microphone permission (audio/mac/MicrophoneAccess.mm, AVFoundation), read where a stream with
+        # inputs is opened: refused, CoreAudio would open the inputs and record silence.
+        target_sources(reckless_audio_devices PRIVATE audio/mac/CoreAudioDevice.cpp audio/mac/CoreMidi.cpp
+                                                      audio/mac/MicrophoneAccess.mm)
+        set_source_files_properties(audio/mac/MicrophoneAccess.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
         target_link_libraries(reckless_audio_devices PRIVATE
-            "-framework CoreAudio" "-framework CoreMIDI" "-framework CoreFoundation")
+            "-framework CoreAudio" "-framework CoreMIDI" "-framework CoreFoundation" "-framework AVFoundation"
+            "-framework Foundation")
         target_compile_definitions(reckless_audio_devices PRIVATE RECKLESS_AUDIO_COREAUDIO RECKLESS_AUDIO_COREMIDI)
     endif()
     if(WIN32)
@@ -539,8 +626,10 @@ if(RECKLESS_BUILD_AUDIO)
     if(NOT APPLE AND NOT WIN32 AND ALSA_FOUND)
         # ALSA, the toolkit's own back ends on alsa-lib: its PCMs (audio/linux/AlsaDevice.cpp) and its sequencer's MIDI
         # (audio/linux/AlsaMidi.cpp).
-        target_sources(reckless_audio_devices PRIVATE audio/linux/AlsaDevice.cpp audio/linux/AlsaMidi.cpp)
-        target_link_libraries(reckless_audio_devices PRIVATE ALSA::ALSA)
+        target_sources(reckless_audio_devices PRIVATE audio/linux/AlsaDevice.cpp audio/linux/AlsaMidi.cpp
+                                                      audio/linux/DBusReservationBus.cpp audio/linux/PulseServer.cpp)
+        target_link_libraries(reckless_audio_devices PRIVATE ALSA::ALSA reckless_dbus_loader reckless_pulse_loader
+                                                             reckless_card_reservation)
         target_compile_definitions(reckless_audio_devices PRIVATE RECKLESS_AUDIO_ALSA)
     endif()
     if(TARGET reckless_jack_loader)
@@ -634,24 +723,13 @@ if(RECKLESS_TOOLKIT_BUILD_TESTS)
     # Core: JSON, decimal text, the preset files and folders, audio files and the interface's preferences.
     add_executable(reckless_core_test tests/test_json.cpp tests/test_decimal_text.cpp tests/test_preset_files.cpp
                                       tests/test_audio_files.cpp tests/test_interface_settings.cpp
-                                      tests/test_cpu_topology.cpp tests/test_durable_write.cpp)
+                                      tests/test_cpu_topology.cpp tests/test_write_whole.cpp)
     target_link_libraries(reckless_core_test PRIVATE reckless_common_core reckless_core_preset_files reckless_core_cpu
                                                      reckless_common_audio_files reckless_warnings
                                                      reckless_toolkit_test_support GTest::gtest_main)
     target_compile_definitions(reckless_core_test PRIVATE
         RECKLESS_AUDIO_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/audio")
     add_test(NAME core COMMAND reckless_core_test)
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        # WriteWhole's order of calls - file flush, rename, folder flush - read from strace where it exists.
-        find_program(RECKLESS_STRACE strace)
-        if(RECKLESS_STRACE)
-            add_test(NAME core_write_order
-                     COMMAND ${CMAKE_COMMAND} -DSTRACE=${RECKLESS_STRACE} -DTEST_EXE=$<TARGET_FILE:reckless_core_test>
-                             -DLOG=${CMAKE_CURRENT_BINARY_DIR}/write-order.strace
-                             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_write_order.cmake)
-            set_tests_properties(core_write_order PROPERTIES SKIP_REGULAR_EXPRESSION "strace could not trace")
-        endif()
-    endif()
 
     add_executable(reckless_gfx_test tests/test_gfx.cpp tests/test_svg_art.cpp tests/test_svg_image.cpp)
     target_link_libraries(reckless_gfx_test PRIVATE reckless_common_gfx reckless_warnings GTest::gtest_main)
@@ -665,14 +743,19 @@ if(RECKLESS_TOOLKIT_BUILD_TESTS)
     add_test(NAME look COMMAND reckless_look_test)
 
     # The views, the series' panel, a picture kept between paints and the window's shell (window/ShellView.h, header
-    # only, on the views alone) with the licence's card on a store of the suite's own, its licences the shared vectors';
+    # only, on the views alone) with the license's card on a store of the suite's own, its licenses the shared vectors';
     # and the raw keys a window delivers (window/RawKey.h), how it paces its frame callback (window/FramePacing.h) and
-    # what it decides about drawing on the GPU (window/GpuDrawing.h), whose policies need no window, display, keyboard,
-    # display clock or GPU and so are held on every platform and in the builds with no GUI.
+    # what it decides about drawing on the GPU (window/GpuDrawing.h), the list of rectangles it paints again
+    # (window/DirtyRegion.h), the request a view's host cuts to what shows (tests/test_dirty_region.cpp), a view's move
+    # of the pixels its window kept (View::MovePixels, tests/test_move_pixels.cpp) and which part of the surface a GPU
+    # present copies, by the back buffer's age (window/PartialPresent.h), whose policies need no window, display,
+    # keyboard, display clock or GPU and so are held on every platform and in the builds with no GUI.
     add_executable(reckless_view_test tests/test_view.cpp tests/test_panel.cpp tests/test_cached_picture.cpp
                                       tests/test_shell_view.cpp tests/test_list_view.cpp
                                       tests/test_text_view.cpp tests/test_raw_keys.cpp
-                                      tests/test_frame_pacing.cpp tests/test_gpu_drawing.cpp)
+                                      tests/test_frame_pacing.cpp tests/test_gpu_drawing.cpp
+                                      tests/test_visibility_gate.cpp tests/test_dirty_region.cpp
+                                      tests/test_partial_present.cpp tests/test_move_pixels.cpp)
     target_compile_definitions(reckless_view_test PRIVATE
         RECKLESS_LICENCE_VECTORS="${CMAKE_CURRENT_SOURCE_DIR}/licence/tests/vectors.json")
     target_link_libraries(reckless_view_test PRIVATE reckless_window_headers reckless_core_preset_files
@@ -732,16 +815,25 @@ inline constexpr EmbeddedFile kEmbeddedFiles[] = {
         add_test(NAME embedded_${table} COMMAND reckless_embedded_test_${table})
     endforeach()
 
-    # The audio device layer on the offline device and its arithmetic: the settings an app keeps, and Windows Audio's
-    # formats, periods and capture ring, which need no Windows.
+    # The audio device layer on the offline device and its arithmetic: the settings an app keeps, Windows Audio's
+    # formats, periods and capture ring, which need no Windows, and MIDI output's queue, schedule and sender.
     add_executable(reckless_audio_test tests/test_audio_settings.cpp tests/test_wasapi_formats.cpp
                                        tests/test_asio_formats.cpp tests/test_win_midi_formats.cpp
                                        tests/test_core_midi_formats.cpp tests/test_realtime_threads.cpp
-                                       tests/test_stream_format.cpp tests/test_channel_names.cpp)
-    target_link_libraries(reckless_audio_test PRIVATE reckless_common_audio reckless_toolkit_test_support
-                                                      reckless_warnings GTest::gtest_main)
+                                       tests/test_stream_format.cpp tests/test_channel_names.cpp
+                                       tests/test_midi_output.cpp tests/test_card_reservation.cpp tests/test_desktop_sound.cpp
+                                       tests/test_microphone_access.cpp tests/test_wasapi_asked.cpp)
+    target_link_libraries(reckless_audio_test PRIVATE reckless_common_audio reckless_audio_realtime
+                                                      reckless_card_reservation
+                                                      reckless_toolkit_test_support reckless_warnings
+                                                      GTest::gtest_main)
     if(WIN32)
         target_link_libraries(reckless_audio_test PRIVATE avrt) # the multimedia scheduler, which the join test calls
+    endif()
+    if(APPLE)
+        # The microphone permission's system answers, which MicrophoneAccess.h's inline functions name on macOS.
+        target_sources(reckless_audio_test PRIVATE audio/mac/MicrophoneAccess.mm)
+        target_link_libraries(reckless_audio_test PRIVATE "-framework AVFoundation" "-framework Foundation")
     endif()
     add_test(NAME audio COMMAND reckless_audio_test)
 
@@ -760,6 +852,13 @@ inline constexpr EmbeddedFile kEmbeddedFiles[] = {
                                                     GTest::gtest_main)
     add_test(NAME net COMMAND reckless_net_test)
 
+    # The counting allocator on every form of operator new (tests/CountAllocations.h): its own binary, since the header
+    # defines the global allocation functions and so is included by one translation unit of one binary.
+    add_executable(reckless_count_allocations_test tests/test_count_allocations.cpp)
+    target_link_libraries(reckless_count_allocations_test PRIVATE reckless_warnings reckless_toolkit_test_support
+                                                                  GTest::gtest_main)
+    add_test(NAME count_allocations COMMAND reckless_count_allocations_test)
+
     # The update check on a scripted transport and a clock of its own: nothing reaches the internet.
     add_executable(reckless_update_test update/tests/test_update_check.cpp update/tests/test_updates_menu.cpp)
     target_link_libraries(reckless_update_test PRIVATE reckless_update reckless_core_preset_files
@@ -767,7 +866,7 @@ inline constexpr EmbeddedFile kEmbeddedFiles[] = {
                                                        GTest::gtest_main)
     add_test(NAME update COMMAND reckless_update_test)
 
-    # The licence's checker held to the vectors tools/licence.py writes (licence/tests/vectors.json), with Monocypher's
+    # The license's checker held to the vectors tools/licence.py writes (licence/tests/vectors.json), with Monocypher's
     # own signing beside it: the suite signs the vectors' payloads and holds the bytes.
     add_executable(reckless_licence_test tests/test_licence.cpp)
     target_link_libraries(reckless_licence_test PRIVATE reckless_common_licence reckless_monocypher
@@ -785,7 +884,8 @@ inline constexpr EmbeddedFile kEmbeddedFiles[] = {
     # an app suite of its own: vst-plugins' reckless_app_test, its Standalone's.
     add_executable(reckless_app_shell_test tests/test_post_queue.cpp tests/test_fake_app_platform.cpp
                                            tests/test_app_shell.cpp tests/test_menu_bar.cpp tests/test_window_sizes.cpp
-                                           tests/test_window_place.cpp tests/test_full_screen.cpp tests/test_open_file_queue.cpp)
+                                           tests/test_window_place.cpp tests/test_full_screen.cpp tests/test_open_file_queue.cpp
+                                           tests/test_terminate_request.cpp tests/test_keypad_keys.cpp)
     target_link_libraries(reckless_app_shell_test PRIVATE reckless_app_shell reckless_toolkit_test_support
                                                           reckless_warnings GTest::gtest_main)
     add_test(NAME app COMMAND reckless_app_shell_test)
@@ -804,16 +904,16 @@ inline constexpr EmbeddedFile kEmbeddedFiles[] = {
     # it needs a display, so it runs with the window suites (under xvfb-run in CI); on macOS Run takes the focus.
     if(RECKLESS_TOOLKIT_GUI)
         add_executable(reckless_app_platform_test tests/test_app_platform.cpp)
-        target_link_libraries(reckless_app_platform_test PRIVATE reckless_app_platform reckless_toolkit_test_support
-                                                                 reckless_warnings GTest::gtest_main)
-        # TIMEOUT: a window suite once hung for two hours with no bound (vst-plugins CI, 2026-11-16). Sized as twice the
-        # slowest run measured over this repository's and vst-plugins' green CI on Linux, Windows and macOS (1.81 s,
-        # app_platform on Linux; run 43642585588 and others), 3.62 s, rounded up to 5. clipboard and app_menu use the same.
-        # app_platform alone is 10: it gained the timer, size-in-units, resize, close and descriptor tests, which wait on
-        # a real loop (2.7 s on a Linux Mint 22 development machine under xvfb-run, 2026-11-19, against 1.8 s before) -
-        # twice the slowest green CI run to come, to be re-sized from one.
+        target_link_libraries(reckless_app_platform_test PRIVATE reckless_app_platform reckless_app_shell
+                                                                 reckless_toolkit_test_support reckless_warnings
+                                                                 GTest::gtest_main)
+        # TIMEOUT 30 on app_platform, clipboard and app_menu: a window suite once hung for two hours with no bound
+        # (vst-plugins CI, 2026-11-16), and a hang is what the limit catches. It is not sized to the suites' own run
+        # (milliseconds to a few seconds), because process launch is not theirs: on a slower or busier Windows host a
+        # cold executable under an antivirus scan, with every core's worth of tests launching at once, took over 5 s
+        # to start, and ctest killed suites whose tests had passed.
         add_test(NAME app_platform COMMAND reckless_app_platform_test)
-        set_tests_properties(app_platform PROPERTIES LABELS window RESOURCE_LOCK display TIMEOUT 10)
+        set_tests_properties(app_platform PROPERTIES LABELS window RESOURCE_LOCK display TIMEOUT 30)
 
         # The clipboard written and read back: the system's only where it is no person's (CI, or
         # RECKLESS_TEST_CLIPBOARD=1), a pasteboard of the suite's own on macOS, and on Linux the CLIPBOARD selection's
@@ -829,14 +929,14 @@ inline constexpr EmbeddedFile kEmbeddedFiles[] = {
             target_compile_options(reckless_clipboard_test PRIVATE -fobjc-arc)
         endif()
         add_test(NAME clipboard COMMAND reckless_clipboard_test)
-        set_tests_properties(clipboard PROPERTIES LABELS window RESOURCE_LOCK display TIMEOUT 5)
+        set_tests_properties(clipboard PROPERTIES LABELS window RESOURCE_LOCK display TIMEOUT 30)
 
         # The menu bar on this build's platform: the bar a Windows window carries and its keys, a child window handing
         # on what its views do not take; the drawn bar and a key press on Linux, on a display; the screen's bar and the
         # window's keyDown on macOS.
         set(app_menu_sources tests/test_app_menu.cpp)
         if(APPLE)
-            list(APPEND app_menu_sources tests/test_app_menu_mac.mm)
+            list(APPEND app_menu_sources tests/test_app_menu_mac.mm tests/test_app_open_files_mac.mm)
         endif()
         add_executable(reckless_app_menu_test ${app_menu_sources})
         target_link_libraries(reckless_app_menu_test PRIVATE reckless_app_platform reckless_toolkit_test_support
@@ -845,7 +945,24 @@ inline constexpr EmbeddedFile kEmbeddedFiles[] = {
             target_compile_options(reckless_app_menu_test PRIVATE -fobjc-arc)
         endif()
         add_test(NAME app_menu COMMAND reckless_app_menu_test)
-        set_tests_properties(app_menu PROPERTIES LABELS window RESOURCE_LOCK display TIMEOUT 5)
+        set_tests_properties(app_menu PROPERTIES LABELS window RESOURCE_LOCK display TIMEOUT 30)
+
+        # macOS's terminate request end to end, on the real AppKit and the real app runner: the suite starts itself
+        # again as a child for each case - the app menu's Quit agreed to at once, a card answered Save, Don't Save or
+        # Cancel, the Dock's quit Apple event, SIGTERM - and holds, with a bound on each wait, that the child ends with
+        # the app's ending run (or, canceled, goes on). A fake platform cannot see the deadlock this guards against:
+        # AppKit answering inside a nested loop of its own while `[NSApp run]` never returns. Its own main, not
+        # gtest_main, since the child is the same binary. TIMEOUT: ten children, each ending in under a second when
+        # it works and bounded at 15 s inside the suite when it does not - so 120 lets every case report its hang.
+        if(APPLE)
+            add_executable(reckless_app_terminate_test tests/test_app_terminate_mac.mm)
+            target_link_libraries(reckless_app_terminate_test PRIVATE reckless_app_platform reckless_app_shell
+                                                                      reckless_warnings GTest::gtest
+                                                                      "-framework AppKit" "-framework CoreServices")
+            target_compile_options(reckless_app_terminate_test PRIVATE -fobjc-arc)
+            add_test(NAME app_terminate COMMAND reckless_app_terminate_test)
+            set_tests_properties(app_terminate PROPERTIES LABELS window RESOURCE_LOCK display TIMEOUT 120)
+        endif()
     endif()
 endif()
 
@@ -946,6 +1063,9 @@ if(RECKLESS_TOOLKIT_BUILD_TESTS AND TARGET reckless_audio_devices)
             target_compile_definitions(${target} PRIVATE RECKLESS_AUDIO_TEST_JACK)
         endif()
         if(NOT APPLE AND NOT WIN32 AND TARGET ALSA::ALSA)
+            # The reservation cases on the loopback card: a bus of the test's own, spoken to through the loader.
+            target_link_libraries(${target} PRIVATE reckless_dbus_loader reckless_card_reservation)
+            target_compile_definitions(${target} PRIVATE RECKLESS_AUDIO_TEST_RESERVATION)
             # The MIDI test's own sequencer port, which sends what the ALSA sequencer back end must carry.
             target_link_libraries(${target} PRIVATE ALSA::ALSA)
             target_compile_definitions(${target} PRIVATE RECKLESS_AUDIO_TEST_ALSA_SEQ)
@@ -966,6 +1086,19 @@ if(RECKLESS_TOOLKIT_BUILD_TESTS AND TARGET reckless_audio_devices)
     endfunction()
 
     reckless_audio_device_suite(reckless_audio_device_test audio_devices SOURCES tests/test_audio_devices.cpp)
+
+    if(NOT APPLE AND NOT WIN32 AND TARGET ALSA::ALSA)
+        # The device reservation on a bus daemon of the test's own (tests/test_reservation_bus.cpp): no sound card and no
+        # session bus of the desktop's is touched.
+        add_executable(reckless_reservation_bus_test tests/test_reservation_bus.cpp)
+        target_link_libraries(reckless_reservation_bus_test PRIVATE reckless_audio_devices reckless_dbus_loader
+                                                                    reckless_card_reservation reckless_warnings
+                                                                    reckless_toolkit_test_support GTest::gtest)
+        add_test(NAME reservation_bus COMMAND reckless_reservation_bus_test)
+        # 77 is the run's own "nothing here could run" (no dbus-daemon, no libdbus), a skip and not a pass; every case has
+        # a hard limit inside the run, so the 120 s is only the net under it.
+        set_tests_properties(reservation_bus PROPERTIES RUN_SERIAL TRUE TIMEOUT 120 SKIP_RETURN_CODE 77)
+    endif()
 endif()
 
 # What the directory that added the toolkit reads back: every pin (a product's third-party notices name them) and what

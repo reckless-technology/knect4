@@ -3,6 +3,8 @@
 #include "CoreAudioDevice.h"
 
 #include "ChannelNames.h"
+#include "MicrophoneAccess.h"
+#include "TimeConstraintThread.h"
 
 #include <algorithm>
 #include <atomic>
@@ -449,46 +451,11 @@ std::vector<Place> PlacesOf(const std::vector<int> &streams, int first, int coun
 RealtimeThreadResult JoinCallbackStanding(AudioObjectID device, const StreamFormat &format,
                                           RealtimeThreadMembership &membership)
 {
-    RealtimeThreadResult result;
-    const thread_act_t   thread = pthread_mach_thread_np(pthread_self());
-
-    // The thread's policy as it is, to put back: a thread with no time-constraint policy reports the default.
-    thread_time_constraint_policy_data_t before{};
-    mach_msg_type_number_t               count      = THREAD_TIME_CONSTRAINT_POLICY_COUNT;
-    boolean_t                            is_default = FALSE;
-    const bool                           had_policy =
-        thread_policy_get(thread, THREAD_TIME_CONSTRAINT_POLICY, reinterpret_cast<thread_policy_t>(&before), &count,
-                          &is_default) == KERN_SUCCESS &&
-        is_default == FALSE;
-
-    std::string               refused;
-    bool                      did_set_policy = false;
-    mach_timebase_info_data_t base{};
-    if (format.sample_rate > 0 && format.block_size > 0 && mach_timebase_info(&base) == KERN_SUCCESS && base.numer != 0)
-    {
-        // The block's duration in the clock's own units; the thread asks for up to half of it, within all of it.
-        const double nanoseconds =
-            1.0e9 * static_cast<double>(format.block_size) / static_cast<double>(format.sample_rate);
-        const auto period =
-            static_cast<std::uint32_t>(nanoseconds * static_cast<double>(base.denom) / static_cast<double>(base.numer));
-        thread_time_constraint_policy_data_t policy{};
-        policy.period      = period;
-        policy.computation = period / 2;
-        policy.constraint  = period;
-        policy.preemptible = TRUE;
-        const kern_return_t status =
-            thread_policy_set(thread, THREAD_TIME_CONSTRAINT_POLICY, reinterpret_cast<thread_policy_t>(&policy),
-                              THREAD_TIME_CONSTRAINT_POLICY_COUNT);
-        did_set_policy = status == KERN_SUCCESS;
-        if (!did_set_policy)
-        {
-            refused = "time-constraint policy refused (kern_return " + std::to_string(status) + ")";
-        }
-    }
-    else
-    {
-        refused = "time-constraint policy not set: the stream's block is not known";
-    }
+    RealtimeThreadResult               result;
+    std::string                        refused;
+    mac_realtime::TimeConstraintBefore before;
+    const bool                         did_set_policy =
+        mac_realtime::SetTimeConstraintOfOneBlock(format.sample_rate, format.block_size, before, refused);
 
     os_workgroup_t                   workgroup = nullptr;
     UInt32                           size      = sizeof(workgroup);
@@ -522,7 +489,7 @@ RealtimeThreadResult JoinCallbackStanding(AudioObjectID device, const StreamForm
         result.refused = refused;
         return result;
     }
-    membership.SetUndo([workgroup, token, did_set_policy, had_policy, before] {
+    membership.SetUndo([workgroup, token, did_set_policy, before] {
         if (workgroup != nullptr)
         {
             os_workgroup_leave(workgroup, token.get());
@@ -530,19 +497,7 @@ RealtimeThreadResult JoinCallbackStanding(AudioObjectID device, const StreamForm
         }
         if (did_set_policy)
         {
-            const thread_act_t self = pthread_mach_thread_np(pthread_self());
-            if (had_policy)
-            {
-                thread_time_constraint_policy_data_t restored = before;
-                thread_policy_set(self, THREAD_TIME_CONSTRAINT_POLICY, reinterpret_cast<thread_policy_t>(&restored),
-                                  THREAD_TIME_CONSTRAINT_POLICY_COUNT);
-            }
-            else
-            {
-                thread_standard_policy_data_t standard{};
-                thread_policy_set(self, THREAD_STANDARD_POLICY, reinterpret_cast<thread_policy_t>(&standard),
-                                  THREAD_STANDARD_POLICY_COUNT);
-            }
+            mac_realtime::RestoreTimeConstraint(before);
         }
     });
     result.is_joined = true;
@@ -588,8 +543,9 @@ class CoreAudioSystem final : public AudioSystem
     {
         Close();
         SetError({});
-        const std::vector<Listed> listed = Enumerate();
-        const Listed             *output = Find(listed, request.output_device, Direction::kOutput);
+        MicrophoneAccess          input_access = MicrophoneAccess::kGranted;
+        const std::vector<Listed> listed       = Enumerate();
+        const Listed             *output       = Find(listed, request.output_device, Direction::kOutput);
         if (output == nullptr || request.output_count <= 0)
         {
             return Refuse("no output device named '" + request.output_device + "' on CoreAudio");
@@ -601,7 +557,7 @@ class CoreAudioSystem final : public AudioSystem
                           std::to_string(request.first_output + 1) + " to " +
                           std::to_string(request.first_output + request.output_count));
         }
-        const bool    with_input = !request.input_device.empty() && request.input_count > 0;
+        bool          with_input = !request.input_device.empty() && request.input_count > 0;
         const Listed *input      = nullptr;
         if (with_input)
         {
@@ -616,6 +572,15 @@ class CoreAudioSystem final : public AudioSystem
                               " input channels, and the stream asks for channels " +
                               std::to_string(request.first_input + 1) + " to " +
                               std::to_string(request.first_input + request.input_count));
+            }
+            // Every input is behind the app's microphone permission: refused, CoreAudio opens the inputs anyway and
+            // each sample is silence. So the stream opens its outputs alone and says why, and playback runs; undecided,
+            // it asks without waiting and tells the answer (toolkit #184).
+            input_access = CurrentMicrophoneAccess();
+            if (input_access != MicrophoneAccess::kGranted)
+            {
+                input      = nullptr;
+                with_input = false;
             }
         }
 
@@ -668,10 +633,15 @@ class CoreAudioSystem final : public AudioSystem
         format_.output_latency_frames = Latency(kAudioObjectPropertyScopeOutput);
         format_.input_latency_frames  = input_places_.empty() ? 0 : Latency(kAudioObjectPropertyScopeInput);
         format_.reported_latency      = format_.output_latency_frames + format_.input_latency_frames;
+        format_.input_access          = input_access;
         callback_.store(&callback, std::memory_order_release);
         failed_.store(false, std::memory_order_relaxed);
         pending_xrun_.store(false, std::memory_order_relaxed);
         open_ = true;
+        if (input_access == MicrophoneAccess::kUndecided)
+        {
+            Ask(callback); // once open, so a stream that failed to open leaves no one to be told
+        }
         return true;
     }
 
@@ -686,6 +656,7 @@ class CoreAudioSystem final : public AudioSystem
             return true;
         }
         has_called_.store(false, std::memory_order_release);
+        is_hook_due_.store(true, std::memory_order_relaxed); // published by running_'s release below
         running_.store(true, std::memory_order_release);
         if (AudioDeviceStart(device_, proc_) != noErr)
         {
@@ -710,6 +681,7 @@ class CoreAudioSystem final : public AudioSystem
 
     void Close() override
     {
+        StopListening();
         Stop();
         Detach();
         if (aggregate_ != kAudioObjectUnknown)
@@ -731,6 +703,45 @@ class CoreAudioSystem final : public AudioSystem
         return open_;
     }
 
+  private:
+    /** Who is told the answer to a question a stream asked: its callback until the stream closes, then no one. Shared
+        with the answer, which may come after the stream, and the system, are gone. */
+    struct AnswerListener
+    {
+        std::mutex     mutex;             ///< held while the callback is told, so Close waits for it
+        AudioCallback *callback{nullptr}; ///< told the answer; null once the stream that asked closed
+    };
+
+    /** Asks for the permission to record without waiting, the answer told to `callback` unless the stream has closed.
+        @param callback  the stream's callback */
+    void Ask(AudioCallback &callback)
+    {
+        listener_           = std::make_shared<AnswerListener>();
+        listener_->callback = &callback;
+        AskForMicrophoneAccess([listener = listener_](MicrophoneAccess access) {
+            const std::lock_guard<std::mutex> lock(listener->mutex);
+            if (listener->callback != nullptr)
+            {
+                listener->callback->InputAccessAnswered(access);
+                listener->callback = nullptr;
+            }
+        });
+    }
+
+    /** No answer is told after this returns, and one being told has been. */
+    void StopListening()
+    {
+        if (listener_)
+        {
+            const std::lock_guard<std::mutex> lock(listener_->mutex);
+            listener_->callback = nullptr;
+        }
+        listener_.reset();
+    }
+
+    std::shared_ptr<AnswerListener> listener_; ///< the open stream's question's listener, if it asked one
+
+  public:
     StreamFormat Format() const override
     {
         return format_;
@@ -750,6 +761,23 @@ class CoreAudioSystem final : public AudioSystem
             return result;
         }
         return JoinCallbackStanding(device_, format_, membership);
+    }
+
+    /** A consumer's thread at the HAL's callback thread's standing (JoinAudioThread); the level above it refused, with
+        the reason (RealtimeThreadLevel): no priority is asked for among the time-constraint threads.
+        @param level       the level asked for
+        @param membership  receives what leaves the workgroup and puts the thread's policy back
+        @return            what was achieved, or why not */
+    RealtimeThreadResult JoinAudioThreadAt(RealtimeThreadLevel       level,
+                                           RealtimeThreadMembership &membership) const override
+    {
+        if (level == RealtimeThreadLevel::kStreamThread || !open_)
+        {
+            return JoinAudioThread(membership);
+        }
+        RealtimeThreadResult result;
+        result.refused = mac_realtime::kNoLevelAboveTheCallback;
+        return result;
     }
 
     std::string LastError() const override
@@ -1120,6 +1148,11 @@ class CoreAudioSystem final : public AudioSystem
                                  : nullptr;
         if (run != nullptr && frames > 0 && frames <= system.capacity_)
         {
+            // The HAL's thread is first seen here, so the hook shares this first cycle's deadline.
+            if (system.is_hook_due_.exchange(false, std::memory_order_acq_rel))
+            {
+                run->StreamThreadStarted();
+            }
             const auto n = static_cast<std::size_t>(frames);
             for (std::size_t c = 0; c < system.input_places_.size(); ++c)
             {
@@ -1273,6 +1306,7 @@ class CoreAudioSystem final : public AudioSystem
     bool                         open_{false};         ///< true from a successful Open until Close
     std::atomic<AudioCallback *> callback_{nullptr};   ///< what runs the stream; null while closed
     std::atomic<bool>            running_{false};      ///< true from Start until Stop; false plays silence
+    std::atomic<bool>            is_hook_due_{false};  ///< from a Start until its first cycle runs the thread hook
     std::atomic<int>             in_flight_{0};        ///< IOProcs under way
     std::atomic<bool>            pending_xrun_{false}; ///< an xrun to tell the next callback of
     std::atomic<bool>            has_called_{false};   ///< true once an IOProc has run since the Start

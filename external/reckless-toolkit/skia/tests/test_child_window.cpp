@@ -64,6 +64,7 @@ TEST(ChildWindow, AUriListsFilePathsArePercentDecodedAndAStrayPercentIsItself)
 // Xlib last: its macros (None, Bool, Status) would reach into the headers above.
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
+#include <X11/Xutil.h>
 #include <X11/keysym.h>
 
 namespace
@@ -489,6 +490,175 @@ TEST(ChildWindow, AViewThatTakesTheKeyboardBeforeTheWindowIsUpGetsXsFocusOnceItI
 
 namespace
 {
+/** A panel that counts how often it is painted. */
+class PaintCounter final : public reckless::view::View
+{
+  public:
+    void Paint(reckless::gfx::Canvas &) override
+    {
+        ++painted;
+    }
+
+    int painted{0}; ///< how many times the tree was drawn through this view
+};
+} // namespace
+
+TEST(ChildWindow, ATopLevelThatIsUnmappedIsNotDrawnOrGivenFramesAndDrawsOnceAsItIsMappedAgain)
+{
+    // The window manager unmaps a minimized top-level window and the child inside it is told nothing: it hears the
+    // top-level's UnmapNotify and MapNotify (window/VisibilityGate.h, docs/window/hidden-windows.md).
+    reckless::test::TestHostWindow top(240, 160);
+    if (!top.Valid())
+    {
+        if (reckless::test::WindowRequired())
+        {
+            FAIL() << "the run promises a window and there is no display";
+        }
+        GTEST_SKIP() << "no display";
+    }
+    reckless::view::View root;
+    PaintCounter         counter;
+    root.SetBounds({240, 160});
+    counter.SetBounds({0, 0, 240, 160});
+    root.AddChild(counter);
+    auto        loop  = std::make_unique<TurnedLoop>();
+    TurnedLoop &turns = *loop;
+    auto        child = reckless::window::CreateChildWindow(top.Parent(), root, 240, 160, 1.0f, std::move(loop));
+    ASSERT_NE(child, nullptr);
+    int frames = 0;
+    child->SetFrameCallback([&] {
+        ++frames;
+        counter.Repaint();
+    });
+    EXPECT_FALSE(child->IsVisibleOnScreen()) << "made inside a top-level that is not mapped";
+
+    const auto turn_until = [&](auto done) {
+        for (int i = 0; i < 400 && !done(); ++i)
+        {
+            turns.WaitOnWatches(5);
+            turns.TurnTimer();
+        }
+        return done();
+    };
+    top.Show(true);
+    ASSERT_TRUE(turn_until([&] { return child->IsVisibleOnScreen() && counter.painted > 0; }))
+        << "visible: drawn, as before";
+    EXPECT_GT(frames, 0);
+
+    top.Show(false);
+    ASSERT_TRUE(turn_until([&] { return !child->IsVisibleOnScreen(); })) << "the unmap was heard";
+    turns.Turn();
+    const int painted_before = counter.painted;
+    const int frames_before  = frames;
+    for (int i = 0; i < 30; ++i)
+    {
+        counter.Repaint(); // the app asks for a redraw, again and again
+        turns.Turn();
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    EXPECT_EQ(counter.painted, painted_before) << "nothing drawn while unmapped";
+    EXPECT_EQ(frames, frames_before) << "no frame callback while unmapped";
+
+    child->SetFrameCallback(nullptr); // so that what is drawn next is the showing's own, and not a frame's
+    top.Show(true);
+    ASSERT_TRUE(turn_until([&] { return counter.painted > painted_before; })) << "drawn as it is mapped again";
+    for (int i = 0; i < 20; ++i)
+    {
+        turns.Turn(); // anything else queued is read
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    EXPECT_EQ(counter.painted, painted_before + 1) << "the 30 requests made while unmapped were one draw, at once";
+    EXPECT_TRUE(child->IsVisibleOnScreen());
+    child.reset();
+}
+
+TEST(ChildWindow, AWindowThatOptedInToDrawingWhileHiddenKeepsGettingFramesAndPaintsWhileUnmapped)
+{
+    reckless::test::TestHostWindow top(240, 160);
+    if (!top.Valid())
+    {
+        if (reckless::test::WindowRequired())
+        {
+            FAIL() << "the run promises a window and there is no display";
+        }
+        GTEST_SKIP() << "no display";
+    }
+    reckless::view::View root;
+    PaintCounter         counter;
+    root.SetBounds({240, 160});
+    counter.SetBounds({0, 0, 240, 160});
+    root.AddChild(counter);
+    auto        loop  = std::make_unique<TurnedLoop>();
+    TurnedLoop &turns = *loop;
+    auto        child = reckless::window::CreateChildWindow(top.Parent(), root, 240, 160, 1.0f, std::move(loop));
+    ASSERT_NE(child, nullptr);
+    int frames = 0;
+    child->SetFrameCallback([&] {
+        ++frames;
+        counter.Repaint();
+    });
+    child->SetDrawsWhileHidden(true); // as a launch check does; the top-level is not mapped
+    for (int i = 0; i < 40 && (frames < 10 || counter.painted < 10); ++i)
+    {
+        turns.WaitOnWatches(5);
+        turns.TurnTimer();
+    }
+    EXPECT_FALSE(child->IsVisibleOnScreen()) << "still not on a screen";
+    EXPECT_GE(frames, 10) << "frames, hidden";
+    EXPECT_GE(counter.painted, 10) << "and drawn, hidden";
+    child.reset();
+}
+
+TEST(ChildWindow, ATopLevelTheWindowManagerHasIconicIsHiddenAndOneItHasNormalIsNot)
+{
+    // A window manager may keep a minimized window mapped and say so in WM_STATE (and _NET_WM_STATE_HIDDEN): iconic is
+    // hidden, read on the PropertyNotify. Nothing else is guessed: a mapped window that is covered is drawn.
+    reckless::test::TestHostWindow top(240, 160);
+    if (!top.Valid())
+    {
+        if (reckless::test::WindowRequired())
+        {
+            FAIL() << "the run promises a window and there is no display";
+        }
+        GTEST_SKIP() << "no display";
+    }
+    reckless::view::View root;
+    root.SetBounds({240, 160});
+    top.Show(true);
+    auto        loop  = std::make_unique<TurnedLoop>();
+    TurnedLoop &turns = *loop;
+    auto        child = reckless::window::CreateChildWindow(top.Parent(), root, 240, 160, 1.0f, std::move(loop));
+    ASSERT_NE(child, nullptr);
+    ASSERT_TRUE(child->IsVisibleOnScreen());
+
+    Display *display = XOpenDisplay(nullptr);
+    ASSERT_NE(display, nullptr);
+    const auto toplevel  = static_cast<::Window>(reinterpret_cast<std::uintptr_t>(top.Parent()));
+    const Atom wm_state  = XInternAtom(display, "WM_STATE", False);
+    const auto set_state = [&](long state) {
+        const long value[2] = {state, 0};
+        XChangeProperty(display, toplevel, wm_state, wm_state, 32, PropModeReplace,
+                        reinterpret_cast<const unsigned char *>(value), 2);
+        XSync(display, False);
+    };
+    const auto turn_until = [&](bool wanted) {
+        for (int i = 0; i < 400 && child->IsVisibleOnScreen() != wanted; ++i)
+        {
+            turns.WaitOnWatches(5);
+            turns.TurnTimer();
+        }
+        return child->IsVisibleOnScreen() == wanted;
+    };
+    set_state(IconicState);
+    EXPECT_TRUE(turn_until(false)) << "iconic: hidden";
+    set_state(NormalState);
+    EXPECT_TRUE(turn_until(true)) << "normal again: visible";
+    child.reset();
+    XCloseDisplay(display);
+}
+
+namespace
+{
 /** The panel, as far as the keys ask of one: it wants the keyboard, takes every key the views are given, and counts
     them. */
 class KeyCounter final : public reckless::view::View
@@ -740,6 +910,113 @@ TEST(ChildWindow, AMiddlePressTheWheelWithItsModifiersAndTheFunctionKeysReachAVi
                                                    "wheel 20,0 shift", "F5"}))
         << "the middle button as itself, the wheel's travel and the keys held with it (Control is the primary here "
            "too), F5 by name";
+    child.reset();
+    XCloseDisplay(display);
+}
+
+namespace
+{
+/** A view that wants the keyboard and writes down the stroke of each key it is given. */
+class StrokeProbe final : public reckless::view::View
+{
+  public:
+    std::vector<std::string> log;
+
+    bool WantsKeyboardFocus() const override
+    {
+        return true;
+    }
+
+    bool KeyPressed(const reckless::view::KeyEvent &key) override
+    {
+        log.push_back(Describe(key));
+        return true;
+    }
+
+    /** A key as "stroke <character or key number> shift keypad".
+        @param key  the key
+        @return     the text */
+    static std::string Describe(const reckless::view::KeyEvent &key)
+    {
+        using reckless::view::ShortcutKey;
+        std::string text = "stroke ";
+        text += key.stroke.key == ShortcutKey::kCharacter ? std::string(1, static_cast<char>(key.stroke.character))
+                                                          : std::to_string(static_cast<int>(key.stroke.key));
+        text += key.stroke.shift ? " shift" : "";
+        text += key.stroke.keypad ? " keypad" : "";
+        return text;
+    }
+};
+} // namespace
+
+TEST(ChildWindow, AViewIsGivenTheUnshiftedStrokeAndAKeyCaptureTakesTheKeysBeforeIt)
+{
+    reckless::test::TestHostWindow top(240, 160);
+    if (!top.Valid())
+    {
+        if (reckless::test::WindowRequired())
+        {
+            FAIL() << "the run promises a window and there is no display";
+        }
+        GTEST_SKIP() << "no display";
+    }
+    top.Show(true);
+    reckless::view::View root;
+    StrokeProbe          probe;
+    root.SetBounds({240, 160});
+    probe.SetBounds({0, 0, 240, 160});
+    root.AddChild(probe);
+    auto        loop  = std::make_unique<TurnedLoop>();
+    TurnedLoop &turns = *loop;
+    auto        child = reckless::window::CreateChildWindow(top.Parent(), root, 240, 160, 1.0f, std::move(loop));
+    ASSERT_NE(child, nullptr);
+    turns.Turn();
+    root.host()->RequestKeyboardFocus(&probe);
+
+    Display *display = XOpenDisplay(nullptr);
+    ASSERT_NE(display, nullptr);
+    const auto toplevel  = static_cast<::Window>(reinterpret_cast<std::uintptr_t>(top.Parent()));
+    ::Window   tree_root = 0, tree_parent = 0, *children = nullptr;
+    unsigned   count = 0;
+    ASSERT_NE(XQueryTree(display, toplevel, &tree_root, &tree_parent, &children, &count), 0);
+    ASSERT_EQ(count, 1u);
+    const ::Window window = children[0];
+    XFree(children);
+    const auto press = [&](KeySym symbol, unsigned state) {
+        XEvent key{};
+        key.xkey.type        = KeyPress;
+        key.xkey.display     = display;
+        key.xkey.window      = window;
+        key.xkey.root        = DefaultRootWindow(display);
+        key.xkey.keycode     = XKeysymToKeycode(display, symbol);
+        key.xkey.state       = state;
+        key.xkey.same_screen = True;
+        XSendEvent(display, window, False, KeyPressMask, &key);
+        XFlush(display);
+        for (int i = 0; i < 20; ++i)
+        {
+            turns.Turn();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    };
+    press(XK_a, ShiftMask);
+    press(XK_space, 0);
+    press(XK_KP_7, 0);
+    EXPECT_EQ(probe.log, (std::vector<std::string>{"stroke a shift", "stroke 5", "stroke 7 keypad"}))
+        << "the key unshifted whatever it typed, the space bar by name, the keypad as the keypad's";
+
+    probe.log.clear();
+    std::vector<std::string> captured;
+    root.host()->SetKeyCapture([&](const reckless::view::KeyEvent &key) {
+        captured.push_back(StrokeProbe::Describe(key));
+        return true;
+    });
+    press(XK_space, 0);
+    press(XK_a, 0);
+    root.host()->SetKeyCapture({});
+    press(XK_a, 0);
+    EXPECT_EQ(captured, (std::vector<std::string>{"stroke 5", "stroke a"})) << "Space and a letter are the capture's";
+    EXPECT_EQ(probe.log, (std::vector<std::string>{"stroke a"})) << "and the view has keys again once it ends";
     child.reset();
     XCloseDisplay(display);
 }
@@ -1121,7 +1398,98 @@ using reckless::window::FrameRequest;
 
 namespace
 {
-/** A panel that says what it learnt of the canvas it was painted on: whether the canvas has a GPU context, and whether
+/** One thread of this process: its id, whether it starts in this executable's own image (where every toolkit thread
+    does, the toolkit being linked in), and where it does start, named for a log. */
+struct ProcessThread
+{
+    DWORD       id{0};
+    bool        does_start_in_this_executable{false};
+    std::string where;
+};
+
+/** Every thread of this process now, each with the module its start address is in. A process-wide count cannot tell
+    the toolkit's threads from Windows's own - the thread pool's workers, which the system, a graphics driver or COM
+    starts whenever it likes - and the start address can: the toolkit's thread starts in this executable, a pool worker
+    in ntdll. A thread that ended before it was opened is left out. */
+std::vector<ProcessThread> ThreadsOfThisProcess()
+{
+    using QueryFunction                            = LONG(NTAPI *)(HANDLE, int, PVOID, ULONG, PULONG);
+    constexpr int kThreadQuerySetWin32StartAddress = 9;
+    const auto    query                            = reinterpret_cast<QueryFunction>(
+        reinterpret_cast<void *>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread")));
+    std::vector<ProcessThread> threads;
+    const HANDLE               snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    THREADENTRY32              entry{};
+    entry.dwSize = sizeof(entry);
+    for (BOOL more = Thread32First(snapshot, &entry); more != FALSE; more = Thread32Next(snapshot, &entry))
+    {
+        if (entry.th32OwnerProcessID != GetCurrentProcessId())
+        {
+            continue;
+        }
+        ProcessThread found;
+        found.id            = entry.th32ThreadID;
+        PVOID        start  = nullptr;
+        const HANDLE thread = OpenThread(THREAD_QUERY_INFORMATION, FALSE, entry.th32ThreadID);
+        if (thread == nullptr || query == nullptr ||
+            query(thread, kThreadQuerySetWin32StartAddress, &start, sizeof(start), nullptr) != 0)
+        {
+            if (thread != nullptr)
+            {
+                CloseHandle(thread);
+            }
+            continue;
+        }
+        CloseHandle(thread);
+        HMODULE module = nullptr;
+        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               static_cast<LPCWSTR>(start), &module) != FALSE)
+        {
+            char name[MAX_PATH]{};
+            GetModuleFileNameA(module, name, MAX_PATH);
+            const char *slash = std::strrchr(name, '\\');
+            char        offset[32];
+            std::snprintf(offset, sizeof(offset), "+0x%llx",
+                          static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(start) -
+                                                          reinterpret_cast<std::uintptr_t>(module)));
+            found.where                         = std::string(slash != nullptr ? slash + 1 : name) + offset;
+            found.does_start_in_this_executable = module == GetModuleHandleW(nullptr);
+        }
+        else
+        {
+            found.where = "an address in no module";
+        }
+        threads.push_back(found);
+    }
+    CloseHandle(snapshot);
+    return threads;
+}
+
+/** How many of `threads` start in this executable: the toolkit's own. */
+int CountStartedInThisExecutable(const std::vector<ProcessThread> &threads)
+{
+    return static_cast<int>(std::count_if(threads.begin(), threads.end(),
+                                          [](const ProcessThread &t) { return t.does_start_in_this_executable; }));
+}
+
+/** Writes down each thread in `now` that `before` did not have, with where it starts, so a thread the test passes over
+    as the system's is named in the log. */
+void ReportNewThreads(const std::vector<ProcessThread> &before, const std::vector<ProcessThread> &now)
+{
+    for (const ProcessThread &thread : now)
+    {
+        const bool is_new = std::none_of(before.begin(), before.end(),
+                                         [&thread](const ProcessThread &old) { return old.id == thread.id; });
+        if (is_new)
+        {
+            std::printf("[ frame pacing ] a thread appeared: tid %lu starting at %s (%s)\n",
+                        static_cast<unsigned long>(thread.id), thread.where.c_str(),
+                        thread.does_start_in_this_executable ? "the toolkit's" : "not the toolkit's");
+        }
+    }
+}
+
+/** A panel that says what it learned of the canvas it was painted on: whether the canvas has a GPU context, and whether
     its pixels can be written by hand, which a product's skin relies on where it has them. */
 class CanvasWitness final : public reckless::view::View
 {
@@ -1233,20 +1601,11 @@ TEST(ChildWindowFramePacing, IsOnThePlatformTimerUntilItIsAskedAndSaysWhichItGot
 TEST(ChildWindowFramePacing, AWindowThatIsNotAskedTakesItsFramesFromItsTimerAndStartsNoThread)
 {
     // What keeps a product that does not opt in unchanged, held from the outside: which message each frame arrives on,
-    // and how many threads the process has. The window that asks is the control, so a count of none here is one that
-    // could have been more than none.
-    const auto threads_in_this_process = [] {
-        int           count    = 0;
-        const HANDLE  snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-        THREADENTRY32 entry{};
-        entry.dwSize = sizeof(entry);
-        for (BOOL more = Thread32First(snapshot, &entry); more != FALSE; more = Thread32Next(snapshot, &entry))
-        {
-            count += entry.th32OwnerProcessID == GetCurrentProcessId() ? 1 : 0;
-        }
-        CloseHandle(snapshot);
-        return count;
-    };
+    // and whether the toolkit started a thread. The threads counted are the ones whose start address is in this
+    // executable, which the toolkit is linked into; a count of every thread in the process would also take in the
+    // thread pool's workers, which Windows, COM and graphics drivers start of their own accord (a hosted runner's run
+    // went from five threads to six with no clock started). The window that asks is the control, so a count of none
+    // here is one that could have been more than none.
     for (const bool does_ask : {false, true})
     {
         HWND top = CreateWindowExW(0, L"STATIC", L"", WS_OVERLAPPEDWINDOW, 0, 0, 240, 160, nullptr, nullptr,
@@ -1256,7 +1615,7 @@ TEST(ChildWindowFramePacing, AWindowThatIsNotAskedTakesItsFramesFromItsTimerAndS
         root.SetBounds({240, 160});
         auto child = reckless::window::CreateChildWindow(top, root, 240, 160, 1.0f);
         ASSERT_NE(child, nullptr);
-        const int threads_before = threads_in_this_process();
+        const std::vector<ProcessThread> threads_before = ThreadsOfThisProcess();
         EXPECT_EQ(child->FramePacingNow().why, FramePacingFallback::kNotAsked);
         const double mode_hertz = child->DisplayModeHertz();
         EXPECT_TRUE(mode_hertz == 0.0 || reckless::window::IsBelievableRefreshRate(mode_hertz)) << mode_hertz;
@@ -1268,9 +1627,10 @@ TEST(ChildWindowFramePacing, AWindowThatIsNotAskedTakesItsFramesFromItsTimerAndS
         const bool is_on_the_clock = child->FramePacingNow().pacing == FramePacing::kDisplayClock;
         int        frames          = 0;
         child->SetFrameCallback([&] { ++frames; });
-        const int       threads_with_frames = threads_in_this_process();
-        int             timers              = 0;
-        int             posted              = 0;
+        const std::vector<ProcessThread> threads_with_frames = ThreadsOfThisProcess();
+        ReportNewThreads(threads_before, threads_with_frames);
+        int             timers = 0;
+        int             posted = 0;
         MSG             message{};
         const ULONGLONG until = GetTickCount64() + 3000;
         while (frames < 20 && GetTickCount64() < until)
@@ -1287,7 +1647,7 @@ TEST(ChildWindowFramePacing, AWindowThatIsNotAskedTakesItsFramesFromItsTimerAndS
         std::printf("[ frame pacing ] Windows, %s: %d frames, %d WM_TIMER, %d of the window's own messages, %d threads "
                     "then %d; the mode %.2f Hz\n",
                     does_ask ? "asked for the display's clock" : "asked for nothing", frames, timers, posted,
-                    threads_before, threads_with_frames, mode_hertz);
+                    static_cast<int>(threads_before.size()), static_cast<int>(threads_with_frames.size()), mode_hertz);
         std::fflush(stdout);
         EXPECT_GE(frames, 20) << "the callback runs either way";
         if (!is_on_the_clock)
@@ -1299,11 +1659,14 @@ TEST(ChildWindowFramePacing, AWindowThatIsNotAskedTakesItsFramesFromItsTimerAndS
         {
             EXPECT_EQ(timers, 0) << "the control: on the clock no frame is a WM_TIMER";
             EXPECT_GE(posted, frames) << "and each is posted to the window";
-            EXPECT_EQ(threads_with_frames, threads_before + 1) << "the control: the clock's thread, seen";
+            EXPECT_EQ(CountStartedInThisExecutable(threads_with_frames),
+                      CountStartedInThisExecutable(threads_before) + 1)
+                << "the control: the clock's thread, seen";
         }
         if (!does_ask)
         {
-            EXPECT_EQ(threads_with_frames, threads_before) << "no thread of a clock";
+            EXPECT_EQ(CountStartedInThisExecutable(threads_with_frames), CountStartedInThisExecutable(threads_before))
+                << "no thread of a clock";
         }
         child->SetFrameCallback(nullptr);
         child.reset();
@@ -1871,6 +2234,7 @@ TEST(ChildWindowFramePacing, TakesItsFramesFromWhicheverItIsPacedOnAndNeverFromB
         }
         GTEST_SKIP() << "no display to make a window on";
     }
+    top.Show(true); // a window nobody can see is given no frames (docs/window/hidden-windows.md)
     reckless::view::View root;
     root.SetBounds({240, 160});
     auto        loop  = std::make_unique<TurnedLoop>();

@@ -2,7 +2,7 @@
 
 A product that is a desktop app rather than a plug-in - a window of its own, opened by the person, laid out to its size -
 builds on the platform seam (`app/AppPlatform.h`) through the shell in `app/`: the window and its loop, the root that
-holds the app's views, the app's colours and fonts, the widgets its window is made of, what its views draw with on Skia,
+holds the app's views, the app's colors and fonts, the widgets its window is made of, what its views draw with on Skia,
 and its update check. The shell is written against no platform and no renderer but for `AppResources`, so a product's
 suite drives the whole app on the suites' own platform (`tests/FakeAppPlatform.h`) with a child window of its own.
 
@@ -13,7 +13,7 @@ suite drives the whole app on the suites' own platform (`tests/FakeAppPlatform.h
 | `app/AppRoot.h` | `reckless_app_shell` | `AppRoot`: the views at the window's size in a zoom, zoomed down below the layout's least or held at a fixed zoom the app sets, and the series' tooltip |
 | `app/AppWindowSizes.h` | `reckless_app_shell` | `WindowSizes`: a View menu's sizes, 50 % to 150 % of the design, held on the root - the size in force, those the screen takes, the next up and down, kept through full screen |
 | `app/AppFullScreen.h` | `reckless_app_headers` | `FullScreenMenuEntry`: a View menu's full-screen item as each platform writes it - F11 (and Alt+Enter on Windows), Control-Command-F on a Mac - toggling the window's full screen |
-| `app/AppTheme.h` | `reckless_app_shell` | `Theme`, the app's colours, its palette and tooltip; `fonts`, the series' serif at the series' sizes |
+| `app/AppTheme.h` | `reckless_app_shell` | `Theme`, the app's colors, its palette and tooltip; `fonts`, the series' serif at the series' sizes |
 | `app/AppWidgets.h` | `reckless_app_shell` | `Section`, `TextLine`, `Slider`, `ChoicePlate` and `MakeButton`, in the theme |
 | `app/AppUpdates.h` | `reckless_app_shell` | `MakeUpdateChecker`: a product's update check (`update::MakeChecker`), none where `RECKLESS_UPDATE_CHECK=off`; `UpdatesMenuEntry`, its Updates menu as a menu of the menu bar |
 | `app/AppResources.h` | `reckless_app_resources` (with the GUI) | `AppResources`: the series' context on Skia, the look's images, the company mark |
@@ -44,7 +44,7 @@ resources decode anything.
 `ParseAppOptions` reads `--smoke [frames]` and keeps every other argument in `unknown`, in order; the product takes its
 own flags from there, and `RunApp` reports what is left as ignored. `RunApp` opens the window, titled `<name>  v<version>`,
 round the root at the root's size - held first to what fits the display it opens on (`AppPlatform::LargestContent`), never
-under the minimum - where it stood last or centred. A size that fits opens whole, to the pixel, at every scale: the
+under the minimum - where it stood last or centered. A size that fits opens whole, to the pixel, at every scale: the
 design size is taken to the display's pixels as the window sizes its content, rounded, and back to the most design
 pixels whose own pixels fit (`app/WindowPlace.h`'s `FittedDesignContent`), never past the work area and never the
 pixel short a truncation gave - 885 design pixels at 125 % are 1106, which is 885 again, not 884, so a size an app
@@ -55,6 +55,63 @@ it is given (`window::CreateChildWindow`, or a suite's own), hands it the files 
 runs the loop until the window is closed or the app is quit, calls `on_end` with where the window stood, and closes
 it. A smoke run prints the name and the version, quits once the window has drawn its frames (thirty unless the count
 says) and returns 3 where it drew fewer - none in twenty seconds means no display; 1 is no window at all.
+
+### Ending the program: quit, terminate and session end
+
+Every end runs the app's own ending, `on_end`, **once**, and the process leaves **after** it: that is where an app
+**closes and saves what it keeps**. The close button and the app's Quit command end the loop, and `RunApp` calls
+`on_end` as it returns. Two requests come from outside the windows, and on both the process may end **without the
+loop ever returning**, so the platform runs the ending itself first (`AppPlatform::SetEndHandler`, which `RunApp` sets
+to its once-only ending; a platform that wraps another must forward it). Nothing after `RunApp` returns is certain to
+run.
+
+**An app that must ask before it ends** (unsaved changes) or needs time to finish sets `AppRunHooks::on_end_query`.
+`RunApp` asks it before the close button, macOS's terminate request or a termination signal ends the app:
+
+```cpp
+hooks.on_end_query = [&] {
+    if (!project.HasUnsavedChanges())
+    {
+        return reckless::app::EndAnswer::kEnd;
+    }
+    ShowUnsavedCard(); // does nothing while the card is already up: every further request asks again
+    return reckless::app::EndAnswer::kNotYet;
+};
+// Save, Don't Save: platform.Quit();   Cancel: platform.DeclineQuitFromOutside();
+```
+
+`Quit` always ends the app and is never asked about, so the app's own Quit command asks first and then calls it. An app
+that answers `kNotYet` to a SIGTERM stays alive until it ends itself. `on_session_query` remains Windows' own question
+at a log off, since the system shows its reason; a session ended by force asks nothing.
+
+- **macOS's terminate request** (the app menu's Quit, Cmd+Q, the Dock's quit Apple event, a logout or restart, and a
+  termination signal - SIGTERM, SIGINT, SIGHUP - which the platform turns into the same request) runs the quit handler
+  `RunApp` installs. AppKit is inside `-terminate:` then, and whatever it is answered it never lets `[NSApp run]`
+  return: `NSTerminateNow` ends the process as the delegate returns, and `NSTerminateLater` makes it wait in a nested
+  loop of its own (`NSModalPanelRunLoopMode`) for `replyToApplicationShouldTerminate:` and end the process from there.
+  So **if the handler agreed** (it called `Quit`), the app's ending runs inside the request and the answer is
+  `NSTerminateNow`. If it declined with nothing to wait for, the answer is `NSTerminateCancel`, the app's no. **For an
+  app that asks the person a question instead** (`on_end_query` answering `kNotYet`) `RunApp` calls
+  `AppPlatform::HoldQuitFromOutside` inside the quit handler: the answer is `NSTerminateLater`, so a logout, restart or
+  shutdown waits on the card as it does on any app's. The person's answer settles it, once: Save or Don't Save calls
+  `Quit`, and once that call has returned - in AppKit's nested loop - the app's ending runs and then the yes; Cancel
+  calls `DeclineQuitFromOutside`, the no, with the program still running. The answers are `app/TerminateRequest.h`,
+  which has no AppKit in it, so the fake platform gives the same ones (`TerminateReply`, and `HasProcessEnded` once a
+  yes would have ended the process), and `tests/test_app_terminate_mac.mm` holds them on the real AppKit in a child
+  process. Two earlier answers were wrong: `NSTerminateNow` with the ending left to run after the loop ended the process
+  before it ran, and `NSTerminateLater` with `Quit` stopping the loop and the yes after the loop
+  (`FinishQuitFromOutside`) hung for ever, the loop never returning to read its stop.
+- **Windows' session end.** At `WM_QUERYENDSESSION` the platform asks `AppRunHooks::on_session_query`: a reason
+  ("Unsaved changes in Song") means the app began asking the person, and the platform holds the end with Windows' own
+  `ShutdownBlockReasonCreate` and answers FALSE; empty lets it end. The card's answer ends the app (`Quit`, an ordinary
+  end of the loop, since nothing waits on a reply) or takes the reason away (`DeclineQuitFromOutside`). If Windows ends
+  the session anyway (`WM_ENDSESSION`, a forced end) the process may end the moment it is answered, so
+  `on_session_end` runs the app's ending synchronously and asks nothing; without it the quit handler runs and then
+  `on_end`, there and then. An app whose project is modified should write its autosave in `on_session_end` and leave
+  the project and its open marker alone.
+
+A termination signal on Linux runs the quit handler from the loop, and the loop ends as it does for the close button.
+A process killed (SIGKILL) or crashed runs none of this, which is what an app's "open" marker is for.
 
 ### Documents the system opens: `AppRunHooks::on_open_files`
 
@@ -160,14 +217,14 @@ hooks.on_end             = [&](auto position) { settings.was_full_screen = windo
 
 ## The theme and the widgets
 
-`Theme` is the product's: the window's colour, the rules and frames, the plates and the plate under the pointer, the ink
+`Theme` is the product's: the window's color, the rules and frames, the plates and the plate under the pointer, the ink
 and its two fainter shades, the accent and the accent at rest, a good and a bad state. `Palette()` is the series'
 palette in it, which the toolkit's own views are dressed in (`panel/PanelStyle.h`, `panel/ListStyles.h`); `Tooltip()`
 the tooltip's style. The widgets each take the theme and copy it:
 
-- `Section` - a frame in the track colour with its title in the accent on its top edge; the owner lays its controls out
+- `Section` - a frame in the track color with its title in the accent on its top edge; the owner lays its controls out
   in `ContentArea()`.
-- `TextLine` - a line, or a few, of text in a colour and a font; it takes no mouse.
+- `TextLine` - a line, or a few, of text in a color and a font; it takes no mouse.
 - `Slider` - whole numbers on a groove; a press jumps, a drag follows, the wheel steps, `on_change` hears the person.
 - `ChoicePlate` - the series' legend plate with a menu of named choices and a caption beside it; `on_choose` hears the
   person, `SetCurrent` tells no one.
@@ -195,8 +252,8 @@ runtime reads it safely (`core/ProcessEnvironment.h`).
 ## Where it came from
 
 The shell is Reckless IR Capture's window's generic part, lifted so that no product copies it: its `AppRun`, `AppRoot`,
-`Theme`, `Widgets`, `Resources` and `Updates`. Its behaviour is theirs, with the product's own parts made arguments: the
-name in the title and the messages, the tooltip's style and the widgets' colours from a `Theme` value rather than a
+`Theme`, `Widgets`, `Resources` and `Updates`. Its behavior is theirs, with the product's own parts made arguments: the
+name in the title and the messages, the tooltip's style and the widgets' colors from a `Theme` value rather than a
 namespace of constants, the update check's manifest, file and name from an `update::Product`, and the hooks in an
 `AppRunHooks` (with `on_open` beside the frame and the end). IR Capture's `--simulate`, which its `--smoke` implies, is
 its own flag, read from `unknown`; its capture button stays its own.

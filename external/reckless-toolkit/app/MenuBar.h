@@ -1,138 +1,22 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "Menu.h"
+#include "Shortcut.h"
 
 namespace reckless::app
 {
-/** A key a shortcut names: a character, the editing and moving keys by name, and the function keys. */
-enum class ShortcutKey
-{
-    kNone,      ///< no key: no shortcut
-    kCharacter, ///< Shortcut::character says which
-    kEscape,    ///< the escape key
-    kReturn,    ///< the return or enter key
-    kTab,       ///< the tab key
-    kSpace,     ///< the space bar
-    kBackspace, ///< the backspace key (delete on a Mac's keyboard)
-    kDelete,    ///< the forward delete key
-    kLeft,      ///< the left arrow
-    kRight,     ///< the right arrow
-    kUp,        ///< the up arrow
-    kDown,      ///< the down arrow
-    kHome,      ///< the home key
-    kEnd,       ///< the end key
-    kPageUp,    ///< the page up key
-    kPageDown,  ///< the page down key
-    kF1,        ///< the first function key
-    kF2,        ///< the second function key
-    kF3,        ///< the third function key
-    kF4,        ///< the fourth function key
-    kF5,        ///< the fifth function key
-    kF6,        ///< the sixth function key
-    kF7,        ///< the seventh function key
-    kF8,        ///< the eighth function key
-    kF9,        ///< the ninth function key
-    kF10,       ///< the tenth function key
-    kF11,       ///< the eleventh function key
-    kF12,       ///< the twelfth function key
-};
-
-/**
-    A keyboard shortcut, written once for every platform: a key and the modifiers held with it, the primary modifier
-    standing for Command on macOS and Control on Windows and Linux, as the views' Modifiers::command does - so
-    Shortcut::Primary('n') is Cmd+N on a Mac and Ctrl+N elsewhere. A character key is named by the character it types
-    unshifted, a letter in lower case ('n', not 'N': Shift is a modifier of its own); letters and digits are the same
-    key on every layout and platform, punctuation is matched as each platform reports the unshifted key's character.
-    The same type is a key pressed (what the platforms hand the shortcuts), and Matches is how a press is matched.
-*/
-struct Shortcut
-{
-    ShortcutKey key{ShortcutKey::kNone}; ///< the key; kNone for no shortcut
-    char32_t    character{0};            ///< for ShortcutKey::kCharacter: the character the key types unshifted
-    bool        primary{false};          ///< Command on macOS, Control on Windows and Linux
-    bool        shift{false};            ///< a shift key
-    bool        alt{false};              ///< an alt key (Option on macOS)
-    /** The Control key on macOS, a modifier of its own beside Command (the primary): Ctrl+Cmd+F, the Mac's full
-        screen. Never set on Windows and Linux, where Control is the primary modifier, so a shortcut with it chooses
-        nothing there. */
-    bool control{false};
-
-    /** The primary modifier with a character key: Cmd+key on macOS, Ctrl+key elsewhere.
-        @param character  the key's character, unshifted: a letter in lower case, a digit or a mark
-        @param shift      true with Shift too
-        @param alt        true with Alt (Option) too
-        @return           the shortcut */
-    static Shortcut Primary(char32_t character, bool shift = false, bool alt = false)
-    {
-        return {ShortcutKey::kCharacter, Lowered(character), true, shift, alt, false};
-    }
-
-    /** The primary modifier with a named key: Cmd+key on macOS, Ctrl+key elsewhere.
-        @param key    the key
-        @param shift  true with Shift too
-        @param alt    true with Alt (Option) too
-        @return       the shortcut */
-    static Shortcut Primary(ShortcutKey key, bool shift = false, bool alt = false)
-    {
-        return {key, 0, true, shift, alt, false};
-    }
-
-    /** A key with no primary modifier: a function key, an arrow, a letter alone for a view that takes no typing.
-        @param key    the key
-        @param shift  true with Shift
-        @param alt    true with Alt (Option)
-        @return       the shortcut */
-    static Shortcut Plain(ShortcutKey key, bool shift = false, bool alt = false)
-    {
-        return {key, 0, false, shift, alt, false};
-    }
-
-    /** A character key with no primary modifier.
-        @param character  the key's character, unshifted
-        @param shift      true with Shift
-        @param alt        true with Alt (Option)
-        @return           the shortcut */
-    static Shortcut Plain(char32_t character, bool shift = false, bool alt = false)
-    {
-        return {ShortcutKey::kCharacter, Lowered(character), false, shift, alt, false};
-    }
-
-    /** Whether this names no key.
-        @return  true for no shortcut */
-    bool empty() const noexcept
-    {
-        return key == ShortcutKey::kNone || (key == ShortcutKey::kCharacter && character == 0);
-    }
-
-    /** Whether a key pressed is this shortcut: the same key - a letter in either case - with exactly these modifiers.
-        @param pressed  the key pressed, as a platform hands it over
-        @return         true when it chooses this shortcut */
-    bool Matches(const Shortcut &pressed) const noexcept
-    {
-        if (empty() || pressed.key != key || pressed.primary != primary || pressed.shift != shift ||
-            pressed.alt != alt || pressed.control != control)
-        {
-            return false;
-        }
-        return key != ShortcutKey::kCharacter || Lowered(pressed.character) == Lowered(character);
-    }
-
-    /** A letter in lower case; anything else as it is.
-        @param c  a character
-        @return   the character, an ASCII capital lowered */
-    static constexpr char32_t Lowered(char32_t c) noexcept
-    {
-        return c >= U'A' && c <= U'Z' ? c - U'A' + U'a' : c;
-    }
-};
+using view::Shortcut;
+using view::ShortcutKey;
 
 /** The text a menu shows for a shortcut, as each platform writes one: "Ctrl+Shift+N" on Windows and Linux, and where
     `mac` is set the symbols a Mac draws - Option's, Shift's and Command's, then the key. Empty for no shortcut.
@@ -214,11 +98,18 @@ inline std::string ShortcutText(const Shortcut &shortcut, bool mac)
     case ShortcutKey::kPageDown:
         key = mac ? "\xe2\x87\x9f" : "PgDn"; // a double arrow down
         break;
+    case ShortcutKey::kInsert:
+        key = "Ins";
+        break;
     case ShortcutKey::kNone:
         break;
     default:
         key = "F" + std::to_string(static_cast<int>(shortcut.key) - static_cast<int>(ShortcutKey::kF1) + 1);
         break;
+    }
+    if (shortcut.keypad)
+    {
+        key = "Num " + key; // the keypad's own key: "Num 0", "Num Enter", "Num +"
     }
     if (mac)
     {
@@ -231,8 +122,8 @@ inline std::string ShortcutText(const Shortcut &shortcut, bool mac)
            (shortcut.shift ? "Shift+" : "") + key;
 }
 
-/** One entry of a menu: an item to choose, a rule between groups, or an item that opens a submenu - and at the top of
-    a menu bar, a menu, its title the menu's and its submenu the menu's items. */
+/** One entry of a menu: an item to choose, a rule between groups, a note, or an item that opens a submenu - and at the
+    top of a menu bar, a menu, its title the menu's and its submenu the menu's items. */
 struct MenuEntry
 {
     std::string            title;            ///< the entry's text
@@ -246,6 +137,8 @@ struct MenuEntry
     /** Further keys that choose it as `shortcut` does, shown nowhere: a second way to press the same thing - the plus
         key Shift turns `=` into, and the keypad's, beside Ctrl+= - where the menu shows the one. */
     std::vector<Shortcut> other_shortcuts;
+    /** Declared last: a consumer may list an entry's members in order, so a new one goes after the rest. */
+    bool is_note{false}; ///< text only: drawn in the ordinary ink, never lit or chosen, no command number (Note)
 
     /** An item to choose.
         @param title     its text
@@ -260,6 +153,19 @@ struct MenuEntry
         entry.id       = id;
         entry.shortcut = shortcut;
         entry.action   = std::move(action);
+        return entry;
+    }
+
+    /** A note: a line of text that tells the person something and is not a command. A drawn menu paints it in the
+        ordinary text ink (view::MenuStyle::text), never lights it, never chooses it and skips it with the keys; the
+        macOS and Windows menus show it as a disabled item in the platform's own look. It has no command number.
+        @param text  what it says
+        @return      the entry */
+    static MenuEntry Note(std::string text)
+    {
+        MenuEntry entry;
+        entry.title   = std::move(text);
+        entry.is_note = true;
         return entry;
     }
 
@@ -293,6 +199,18 @@ struct MenuBar
         app's own About window); 0 for the system's standard About panel. The other platforms have no app menu. */
     int about_id{0};
 };
+
+/** The shortcuts of macOS's application menu, which the toolkit builds beside an app's own menus: Hide (Cmd+H), Hide
+    Others (Cmd+Option+H) and Quit (Cmd+Q), in the menu's order. The menu is built from this list, so the two cannot
+    disagree. macOS takes these keys before the app's own menus see them, so an app whose keys the person may choose
+    refuses them on a Mac. The list is the same on every platform; the other platforms have no such menu.
+    @return  the shortcuts, which live as long as the program */
+inline std::span<const Shortcut> MacApplicationMenuShortcuts()
+{
+    static const std::array<Shortcut, 3> shortcuts{Shortcut::Primary('h'), Shortcut::Primary('h', false, true),
+                                                   Shortcut::Primary('q')};
+    return shortcuts;
+}
 
 /**
     A menu bar as every platform shows it and every key reaches it: the bar the app set, its entries numbered one by
@@ -366,7 +284,7 @@ class MenuBarController
 
     /** The command number of `entry`, an entry of the bar.
         @param entry  an entry the bar holds
-        @return       its number, from 1; 0 for one it does not hold, a separator or a menu */
+        @return       its number, from 1; 0 for one it does not hold, a separator, a note or a menu */
     int CommandOf(const MenuEntry &entry) const noexcept
     {
         for (std::size_t i = 0; i < commands_.size(); ++i)
@@ -441,17 +359,29 @@ class MenuBarController
         @return         the entry, or null for none */
     const MenuEntry *FindShortcut(const Shortcut &pressed) const
     {
+        const MenuEntry *found = nullptr;
         for (const MenuEntry *entry : commands_)
         {
-            const bool matches = entry->shortcut.Matches(pressed) ||
-                                 std::any_of(entry->other_shortcuts.begin(), entry->other_shortcuts.end(),
-                                             [&pressed](const Shortcut &other) { return other.Matches(pressed); });
-            if (matches && Reachable(*entry))
+            if (!Reachable(*entry))
+            {
+                continue;
+            }
+            // Where a keypad key matches a shortcut of the keypad's own and another of either block, the keypad's wins.
+            const auto is_keypad = [&pressed](const Shortcut &s) { return s.keypad && s.Matches(pressed); };
+            if (is_keypad(entry->shortcut) ||
+                std::any_of(entry->other_shortcuts.begin(), entry->other_shortcuts.end(), is_keypad))
             {
                 return entry;
             }
+            const bool matches = entry->shortcut.Matches(pressed) ||
+                                 std::any_of(entry->other_shortcuts.begin(), entry->other_shortcuts.end(),
+                                             [&pressed](const Shortcut &other) { return other.Matches(pressed); });
+            if (matches && found == nullptr)
+            {
+                found = entry;
+            }
         }
-        return nullptr;
+        return found;
     }
 
     /** The entries of a menu as a drawn menu's rows (view::Menu): each one's command number its id, its shortcut's
@@ -466,7 +396,12 @@ class MenuBarController
         {
             view::MenuItem item;
             item.separator = entry.separator;
-            if (!entry.separator)
+            item.is_note   = entry.is_note;
+            if (entry.is_note)
+            {
+                item.text = entry.title; // no id, no shortcut, no submenu: information only
+            }
+            else if (!entry.separator)
             {
                 item.text     = entry.title;
                 item.id       = entry.submenu.empty() ? CommandOf(entry) : 0;
@@ -481,13 +416,13 @@ class MenuBarController
     }
 
   private:
-    /** Each entry under `entries` numbered, depth first, separators and menus left out.
+    /** Each entry under `entries` numbered, depth first, separators, notes and menus left out.
         @param entries  a menu's entries */
     void Number(const std::vector<MenuEntry> &entries)
     {
         for (const MenuEntry &entry : entries)
         {
-            if (entry.separator)
+            if (entry.separator || entry.is_note)
             {
                 continue;
             }
